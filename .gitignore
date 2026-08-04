@@ -1,3 +1,67 @@
-*~
+# --- Сборка и артефакты ---
+build*/
+meson-private/
+meson-logs/
+meson-info/
 *.o
-nova-*.tar.gz
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.log
+*.ninja
+*.ninja_log
+*.ninja_deps
+compile_commands.json
+
+# --- Файлы пакетов (PKGBUILD и т.д.) ---
+*.pkg.tar
+*.pkg.tar.xz
+*.pkg.tar.zst
+*.pkg.tar.gz
+*.src.tar.gz
+pkg/
+src/
+*.install
+
+# --- Временные файлы и кэш ---
+*.swp
+*.swo
+*~
+.*.swp
+.*.swo
+/tmp/
+.cache/
+*.tmp
+
+# --- Редакторы и IDE ---
+.vscode/
+.idea/
+*.user
+*.userprefs
+*.suo
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles/
+
+# --- Документация (если генерируется) ---
+docs/html/
+docs/latex/
+docs/man/
+
+# --- Прочее ---
+.DS_Store
+Thumbs.db
+*.orig
+*.rej
+*.patch
