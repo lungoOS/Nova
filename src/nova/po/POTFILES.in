@@ -1,0 +1,26 @@
+# List of source files with translatable strings
+# If a file is commented out, it is because it shouldn't have any
+# translatable strings
+
+# nova frontend source files
+src/nova/callback.c
+src/nova/check.c
+src/nova/conf.c
+src/nova/database.c
+src/nova/deptest.c
+src/nova/files.c
+#src/nova/ini.c
+src/nova/package.c
+src/nova/nova.c
+src/nova/query.c
+src/nova/remove.c
+src/nova/sighandler.c
+src/nova/sync.c
+src/nova/upgrade.c
+src/nova/util.c
+#src/nova/util-common.c
+
+# utility files
+src/nova/nova-conf.c
+src/util/testpkg.c
+src/util/vercmp.c

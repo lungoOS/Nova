@@ -1,0 +1,9 @@
+libmakepkg.pc
+makepkg
+makepkg-template
+nova-db-upgrade
+nova-key
+repo-add
+repo-elephant
+repo-remove
+*-wrapper

@@ -1,0 +1,6 @@
+.deps
+.libs
+nova
+nova.exe
+nova-conf
+nova-conf.exe
