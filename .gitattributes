@@ -5,3 +5,6 @@ packaging/switch text eol=lf
 *.install text eol=lf
 *.gpg binary
 repo/x86_64/* binary
+packaging/refresh text eol=lf
+*.hook text eol=lf
+.gitattributes text eol=lf
