@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = pacman
+Target = nova-lungo
+
+[Action]
+Description = Activating Nova and saving the current Arch pacman executable...
+When = PostTransaction
+Depends = nova-lungo
+Exec = /usr/lib/nova-lungo/switch activate

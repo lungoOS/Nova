@@ -32,7 +32,7 @@ Before making large changes
 There is nothing worse that spending time making a change only for it to be
 rejected immediately.  Ensure ideas are discussed beforehand to avoid
 disappointment.  Appropriate locations for discussion are the issue tracker
-on gitlab, or the nova-dev mailing list.  Transient discussion channels
+on gitlab, or the pacman-dev mailing list.  Transient discussion channels
 such as IRC are not appropriate.
 
 --

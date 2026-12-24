@@ -15,4 +15,349 @@ Nova changes: https://github.com/lungoOS/Nova (git shortlog -sn HEAD).
 2026-08-05 to 2026-08-06: renamed fork and experimental AUR integration.
 2026-12-24: restored credits, disabled automatic AUR builds, changed frontend
 defaults and added an Arch package replacement and rollback workflow.
+2026-12-24: separate Nova package, signed update repository and activation hook.
 The upstream authors do not maintain or endorse these modifications.
+
+Upstream git shortlog -sn v7.1.0 (commit counts and names, excluding emails)
+  1994	Dan McGee
+  1330	Allan McRae
+   470	Aurelien Foret
+   453	Dave Reisner
+   435	Andrew Gregory
+   405	Xavier Chantry
+   391	Aaron Griffin
+   204	Eli Schwartz
+   174	Nagy Gabor
+   144	morganamilo
+    72	Judd Vinet
+    71	Andrew Fyfe
+    71	Florian Pritz
+    36	Anatol Pomozov
+    33	Jason St. John
+    29	Cedric Staniewski
+    28	Andres P
+    27	Rémy Oudompheng
+    26	Olivier Brunel
+    26	Simon Gomizelj
+    25	Pierre Neidhardt
+    25	William Giokas
+    23	Christian Hesse
+    23	Giovanni Scafora
+    23	Lukas Fleischer
+    21	Nathan Jones
+    20	Ivy Foster
+    20	Jakob Gruber
+    20	Remi Gacogne
+    20	Rikard Falkeborn
+    19	Jan Alexander Steffens (heftig)
+    18	Eric Bélanger
+    18	Pang Yan Han
+    17	Daniel Wallace
+    16	甘露(Gan Lu)
+    15	Jelle van der Waa
+    15	lolilolicon
+    14	Michael Straube
+    14	Morten Linderud
+    14	Roman Kyrylych
+    14	Sergey Tereschenko
+    13	Johannes Löthberg
+    13	Matthias Gorissen
+    12	Juan Pablo González Tognarelli
+    12	Jürgen Hötzel
+    12	Levente Polyak
+    12	Sebastian Nowicki
+    11	Emil Velikov
+    11	Gerardo Exequiel Pozzi
+    10	Alastair Hughes
+    10	Vojtěch Gondžala
+     9	Evangelos Foutras
+     9	Gordian Edenhofer
+     9	Jeremy Heiner
+     9	Jonathan Frazier
+     9	Nezmer
+     9	Ray Kohler
+     8	Diego Viola
+     8	Laszlo Papp
+     8	Thomas Bächler
+     7	Baurzhan Muftakhidinov
+     7	Jeff Bailes
+     7	Jonathan Conder
+     7	Mateusz Herych
+     7	Pierre Schmitz
+     7	Samed Beyribey
+     6	Ashley Whetter
+     6	Bryan Ischo
+     6	Jonas Witschel
+     6	Lukáš Jirkovský
+     6	Mohammad Alsaleh
+     6	Silvan Jegen
+     6	Xyne
+     5	Barbu Paul - Gheorghe
+     5	David Macek
+     5	Ethan Sommer
+     5	Ivan Kanakarakis
+     5	Matthew Monaco
+     5	Matthew Sexton
+     5	Scott Horowitz
+     4	Chirantan Ekbote
+     4	Daan De Meyer
+     4	David Runge
+     4	Denis A. Altoé Falqueto
+     4	Diogo Sousa
+     4	K. Piche
+     4	Kerrick Staley
+     4	Loui Chang
+     4	Luke Shumaker
+     4	Mark Weiman
+     4	Miguel de Val-Borro
+     4	Tobias Stoeckmann
+     4	Travis Willard
+     4	VMiklos
+     4	Volodia Macovei
+     4	canyonknight
+     3	Alad Wenter
+     3	Ben Westover
+     3	Benedikt Morbach
+     3	Chih-Hsuan Yen
+     3	Christos Nouskas
+     3	DJ Mills
+     3	Dag Odenhall
+     3	Dominik Fischer
+     3	Geoffroy Carrier
+     3	Henning Garus
+     3	Hugo Doria
+     3	Isaac Good
+     3	Jaroslaw Swierczynski
+     3	Jouke Witteveen
+     3	Maxim Andersson
+     3	Maxime Gauduin
+     3	Phillip Smith
+     3	Que Quotion
+     3	Sami Kerola
+     3	Sébastien Luttringer
+     3	Sören Brinkmann
+     3	Vasiliy Stelmachenok
+     3	Wieland Hoffmann
+     2	Alessio 'mOLOk' Bolognino
+     2	Alexander F. Rødseth
+     2	Alper KANAT
+     2	Andrea Scarpino
+     2	Austin Lund
+     2	Carlo Bersani
+     2	Carlos Diaz
+     2	Chris Down
+     2	Christian Heusel
+     2	Connor Behan
+     2	Daenyth Blank
+     2	Dale Ogilvie
+     2	Daniel Micay
+     2	Danny George
+     2	David Phillips
+     2	Enjolras
+     2	Felix Yan
+     2	Gary van der Merwe
+     2	Gaspar Santos
+     2	Hugo Osvaldo Barrera
+     2	Huáng Jùnliàng
+     2	Integral
+     2	Ivan Shapovalov
+     2	Jeffrey Tolar
+     2	Jeremy Huntwork
+     2	João Felipe Santos
+     2	KaranveerB
+     2	Karol Blazewicz
+     2	Karolina Lindqvist
+     2	Leandro Inácio
+     2	Manuel Tortosa
+     2	Marc - A. Dahlhaus
+     2	Martin Kühne
+     2	Martin Panter
+     2	Mateusz Jędrasik
+     2	Matt Mooney
+     2	Neer Sighted
+     2	Patrick Northon
+     2	Patrick Steinhardt
+     2	Rafael Fontenelle
+     2	Richard Pougnet
+     2	Robin Broda
+     2	Ronan Pigott
+     2	Samuel Dionne-Riel
+     2	Santiago Torres
+     2	Sebastien Luttringer
+     2	Sefa Eyeoglu
+     2	Stefano Esposito
+     2	Steven Noonan
+     2	Timothy Redaelli
+     2	Tobias Eriksson
+     2	Will Miles
+     2	Wolfgang Bumiller
+     2	Xavion
+     2	Xiretza
+     2	soloturn
+     2	Владимир Байраковский
+     1	Aaron Campbell
+     1	Aaron Lindsay
+     1	Aaron Schaefer
+     1	Aidan Epstein
+     1	Alex Butler
+     1	Alex Merry
+     1	Alexander Baldeck
+     1	Andre Schröder
+     1	Andreas Hauser
+     1	Andrew DeMaria
+     1	Anton Fiuman
+     1	Armando M. Baratti
+     1	Armin K
+     1	Artyom
+     1	Ash Milsted
+     1	Baptiste Daroussin
+     1	Benjamin Andresen
+     1	Benjamin Yates
+     1	Bruno Widmann
+     1	CalimeroTeknik
+     1	Carlo Teubner
+     1	Carson Black
+     1	Charles Duffy
+     1	Charles Pigott
+     1	Charlie Sale
+     1	Chloe Kudryavtsev
+     1	Chris Brannon
+     1	Christian Larsson
+     1	Christoph Reiter
+     1	Christoph Vigano
+     1	Christophe Chapuis
+     1	Colin Woodbury
+     1	Dale young
+     1	Daniel Hahler
+     1	Daniel M. Capella
+     1	Daniel T. Borelli
+     1	Dario Giovannetti
+     1	David Campbell
+     1	David Passens
+     1	Demi Obenour
+     1	Denton Liu
+     1	Dieter Plaetinck
+     1	Dominik
+     1	Doug Newgard
+     1	Drew DeVault
+     1	Earnestly
+     1	EnnoxHD
+     1	Eric Engestrom
+     1	Eric Renfro via pacman-dev
+     1	Eric Schultz
+     1	Eric Toombs
+     1	Erich Eckner
+     1	Fabio Castell
+     1	Felix Glaser
+     1	Fernando Lagos
+     1	Filip Hejsek
+     1	Filipe Laíns
+     1	Finlay Maroney
+     1	Florian Wehner
+     1	Florian Weigelt
+     1	Francois Charette
+     1	Frederik Schwan
+     1	Giulio Fidente
+     1	Guillaume
+     1	Guillaume Alaux
+     1	Guoxin Pu
+     1	Gustavo Chain
+     1	Heiko Baums
+     1	Helder Martins
+     1	Hong Shick Pak
+     1	InsanePrawn
+     1	Ionuț Bîru
+     1	Jack O'Connor
+     1	Jack Rosenthal
+     1	Jan Stępień
+     1	Jean Raby
+     1	Jeff Mickey
+     1	Joe Baldino
+     1	Joel Teichroeb
+     1	Johan Förberg
+     1	Jonathan Sköld
+     1	Josh
+     1	Jozef Riha
+     1	Kevin Barry
+     1	Kevin Mihelich
+     1	Kristian Klausen
+     1	Kyle Keen
+     1	LANGLOIS Olivier PIS -EXT
+     1	Lars Gustäbel
+     1	Leonid Isaev
+     1	LevitatingBusinessMan (Rein Fernhout)
+     1	Luke
+     1	Lyman Li
+     1	László Várady
+     1	Mantas Mikulėnas
+     1	Marcus Habernehl
+     1	Mark Constable
+     1	Mark Ulrich
+     1	Masato TOYOSHIMA
+     1	Matthias Krüger
+     1	Matthias Kurz
+     1	Matthias Lanzinger
+     1	Matti Niemenmaa
+     1	Maxime Arthaud
+     1	Micah Saint Germain
+     1	Nam
+     1	Nathan Phillip Brink
+     1	Nick Cao
+     1	Nico Schottelius
+     1	Nicolas Rolans
+     1	Nils Freydank
+     1	Oleg Finkelshteyn
+     1	Ondrej Kucera
+     1	Oskar Roesler (bionade24) via pacman-dev
+     1	Pascal Ernster
+     1	Patrick Eigensatz
+     1	Peter Johnson
+     1	Peter Wu
+     1	Pierre
+     1	PyroPeter
+     1	Rafael Ascensão
+     1	Rafael Ferreira
+     1	Ram Bhamidipaty
+     1	Renato Silva
+     1	Ricardo Pérez
+     1	Robin Candau
+     1	Robson Roberto Souza Peixoto
+     1	Rodrigo Flores
+     1	Rogutės Sparnuotos
+     1	Rudy
+     1	Ryo Munakata
+     1	Sebastian Lackner
+     1	Serge Ziryukin
+     1	Sergej Pupykin
+     1	Sever Oraz
+     1	Simo Leone
+     1	Simon Linden
+     1	Slobodan Terzić
+     1	Steef Hegeman
+     1	Stefan Klinger
+     1	Stefan Tatschner
+     1	Stefan Weil
+     1	Sterling Winter
+     1	Thijs van Dijk
+     1	Thomas Dziedzic
+     1	Tobias Powalowski
+     1	Tom "Ravi" Hale
+     1	Vasiliy Korchagin
+     1	Vekhir
+     1	Vitaly Dolgov
+     1	Vladimir A. Nazarenko
+     1	Vladimir Panteleev
+     1	Vladislav Nepogodin
+     1	Wiktor Kwapisiewicz
+     1	Yen Chi Hsuan
+     1	Ziemowit Laski
+     1	Zulker Nayeen Nahiyan
+     1	Zuyi Hu
+     1	bartus
+     1	ekardnam
+     1	kpcyrd
+     1	lilydjwg
+     1	loqs
+     1	slavomir vlcek
+     1	solsTiCe d'Hiver
+     1	tuxce

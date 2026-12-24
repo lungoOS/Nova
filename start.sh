@@ -3,92 +3,85 @@
 set -euo pipefail
 export LC_ALL=C
 die() { echo "Nova: $*" >&2; exit 1; }
-(( EUID != 0 )) || die "Run as a regular user. Only installation uses sudo."
+(( EUID != 0 )) || die "Run as a regular user. Installation uses sudo."
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+key=CC2847167E5754ABCA4034A0C4314A0C1A3FDA0D
+conf=/etc/pacman.conf
 pm=/usr/bin/pacman
 fallback=/usr/lib/nova-lungo/pacman-original
 mode=${1:-check}
 case "$mode" in
-    check|build|install|rollback) ;;
+    check|install|rollback) ;;
+    build) exec bash packaging/release.sh --test ;;
     *) die "Usage: ./start.sh [check|build|install|rollback]" ;;
 esac
-[[ $(uname -m) == x86_64 ]] || die "Requires Arch x86_64 with pacman."
-if [[ $mode == rollback ]]; then
-    [[ -x $fallback && $("$fallback" -Qqo "$fallback") == pacman ]] || die "No Nova installation."
-    pm=$fallback
-    version=$("$pm" -Q pacman | cut -d' ' -f2)
-    [[ $version == *.1 && $(readlink /usr/bin/pacman) == nova ]] || die "Unexpected installation."
-    version=${version%.1}
-else
-    [[ ! -L $pm && $("$pm" -Qqo "$pm") == pacman ]] || die "Expected the original /usr/bin/pacman."
-    version=$("$pm" -Q pacman | cut -d' ' -f2)
-fi
-[[ $version =~ ^7\.1\.[0-9a-zA-Z.]+-[0-9]+$ ]] || die "Unsupported version: $version"
+[[ $(uname -m) == x86_64 && -f $conf && ! -L $conf ]] || die "Expected Arch x86_64 and regular pacman.conf."
 [[ ! -e $(pacman-conf DBPath)/db.lck ]] || die "Package database locked."
-cache=${XDG_DATA_HOME:-$HOME/.local/share}/nova-lungo/$version
-[[ $cache == /* ]] || die "Expected absolute cache path."
-mkdir -p -m 700 "$cache"
-original=$cache/pacman-$version-x86_64.pkg.tar.zst
-verify() {
-    pacman-key --verify "$original.sig" "$original" || die "Untrusted pacman package."
-    [[ $("$pm" -Qp "$original") == "pacman $version" ]] || die "Wrong rollback package."
-}
-if [[ $mode == rollback ]]; then
-    verify
-    exec sudo "$pm" -U "$original"
-fi
-for tool in meson ninja makepkg gcc pkg-config fakeroot bsdtar curl; do
-    command -v "$tool" >/dev/null || die "Missing $tool"
-done
-pkg-config --exists 'libalpm >= 16' 'libalpm < 17' libarchive || die "Requires libalpm 16 and libarchive."
-info=$("$pm" -Sp --print-format '%v %h %g %l' core/pacman)
-[[ $info != *$'\n'* ]] || die "Unexpected dependency changes."
-read -r remote hash sig url <<< "$info"
-[[ $remote == "$version" && $hash =~ ^[a-f0-9]{64}$ && $url == https://* ]] ||
-    die "Expected matching core/pacman and HTTPS mirror. Check your full system upgrade."
-tmp=$(mktemp -d /tmp/nova.XXXXXXXX)
+tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-if [[ ! -f $original ]]; then
-    curl -fLSs --proto '=https' "$url" -o "$tmp/original"
-    echo "$hash  $tmp/original" | sha256sum -c -
-    printf '%s' "$sig" | base64 -d > "$tmp/original.sig"
-    pacman-key --verify "$tmp/original.sig" "$tmp/original"
-    install -m644 "$tmp/original" "$original"
-    install -m644 "$tmp/original.sig" "$original.sig"
+cat > "$tmp/block" <<'EOF'
+# BEGIN LungoOS Nova
+[nova]
+SigLevel = PackageRequired DatabaseRequired TrustedOnly
+Server = https://raw.githubusercontent.com/lungoOS/Nova/main/repo/$arch
+# END LungoOS Nova
+EOF
+
+if [[ $mode == rollback ]]; then
+    [[ -x $fallback ]] || die "No Nova backup."
+    if "$fallback" -Qq nova-lungo >/dev/null 2>&1; then
+        sudo "$fallback" -R nova-lungo
+        [[ ! -L $pm && -x $pm ]] || die "Check /usr/bin/pacman before continuing."
+        if grep -Fqx '# BEGIN LungoOS Nova' "$conf"; then
+            sed -n '/^# BEGIN LungoOS Nova$/,/^# END LungoOS Nova$/p' "$conf" | cmp - "$tmp/block" ||
+                die "Repository settings changed. Review pacman.conf manually."
+            sudo sed -i '/^# BEGIN LungoOS Nova$/,/^# END LungoOS Nova$/d' "$conf"
+            sudo pacman-key --delete "$key"
+        fi
+    else
+        # First-generation Nova was packaged as pacman with an extra .1.
+        version=$("$fallback" -Q pacman | cut -d' ' -f2)
+        [[ $version == *.1 && $(readlink "$pm") == nova ]] || die "Unknown installation."
+        version=${version%.1}
+        orig=${XDG_DATA_HOME:-$HOME/.local/share}/nova-lungo/$version/pacman-$version-x86_64.pkg.tar.zst
+        pacman-key --verify "$orig.sig" "$orig"
+        [[ $("$fallback" -Qp "$orig") == "pacman $version" ]]
+        sudo "$fallback" -U "$orig"
+    fi
+    exit 0
 fi
-echo "$hash  $original" | sha256sum -c -
-verify
-echo "Rollback package: $original"
-[[ $mode != check ]] || exit 0
-cp "$original" "$tmp/pacman.pkg.tar.zst"
-bsdtar -xOf "$tmp/pacman.pkg.tar.zst" .PKGINFO > "$tmp/metadata"
-grep -Fxq 'provides = libalpm.so=16-64' "$tmp/metadata" || die "Unsupported ABI."
-bsdtar -tf "$tmp/pacman.pkg.tar.zst" > "$tmp/files"
-if grep -Ev '^(etc/|usr/|var/|\.(PKGINFO|BUILDINFO|MTREE)$)' "$tmp/files"; then
-    die "Unexpected package layout."
+
+if [[ -L $pm && -x $fallback ]]; then
+    "$fallback" -Qq nova-lungo >/dev/null 2>&1 || die "Run ./start.sh rollback for the previous Nova build first."
+    pm=$fallback
 fi
-bsdtar -cf "$tmp/nova.tar" meson.build nova-config.h src/common src/nova AUTHORS COPYING LICENSE TRANSLATORS
-source_hash=$(sha256sum "$tmp/nova.tar" | cut -d' ' -f1)
-sed -e "s/@VERSION@/${version%-*}/" -e "s/@RELEASE@/${version##*-}/" \
-    -e "s/@HASH@/$hash/" -e "s/@SOURCE@/$source_hash/" PKGBUILD > "$tmp/PKGBUILD"
-script=$PWD/test/replacement.sh
-cd "$tmp"
-export PKGDEST=$tmp SRCDEST=$tmp BUILDDIR=$tmp PKGEXT=.pkg.tar.zst
-makepkg --check
-pkg=$tmp/pacman-$version.1-x86_64.pkg.tar.zst
-[[ $("$pm" -Qp "$pkg") == "pacman $version.1" ]] || die "Unexpected build output."
-mkdir -p "$tmp/trial/build"
-ln "$tmp/pacman.pkg.tar.zst" "$tmp/trial/${original##*/}"
-ln "$pkg" "$tmp/trial/build/${pkg##*/}"
-fakeroot bash "$script" "$tmp/trial"
-if [[ $mode == build ]]; then
-    mkdir -p "$cache/build"
-    install -m644 "$pkg" "$cache/build/"
-    echo "Built $cache/build/${pkg##*/}"
+[[ -x $pm ]] || die "Missing package manager."
+"$pm" -T 'pacman>=7.1' 'libalpm.so=16-64' || die "Requires pacman 7.1 and libalpm 16."
+export GNUPGHOME=$tmp
+gpg --batch --import packaging/nova.gpg
+fingerprints=$(gpg --batch --with-colons --list-keys | awk -F: '$1=="fpr"{print $10}')
+[[ $fingerprints == "$key" ]] || die "Unexpected signing key."
+gpgv --keyring "$PWD/packaging/nova.gpg" repo/x86_64/nova.db.sig repo/x86_64/nova.db
+for file in repo/x86_64/*.pkg.tar.zst repo/x86_64/*.src.tar.gz; do
+    gpgv --keyring "$PWD/packaging/nova.gpg" "$file.sig" "$file"
+done
+unset GNUPGHOME
+echo "Signing fingerprint: $key"
+[[ $mode == install ]] || exit 0
+if ! grep -Fqx '# BEGIN LungoOS Nova' "$conf"; then
+    if pacman-conf --repo-list | grep -Fxq nova; then die "Existing [nova] repository. Review manually."; fi
+    { cat "$conf"; echo; cat "$tmp/block"; } > "$tmp/new"
+    pacman-conf --config "$tmp/new" --repo-list | grep -Fxq nova
+    echo "This grants the Nova signing key system-wide pacman trust and adds [nova]."
+    read -rp "Trust this key and continue? [y/N] " answer
+    [[ $answer == y || $answer == Y ]] || exit 1
+    sudo pacman-key --add packaging/nova.gpg
+    sudo pacman-key --lsign-key "$key"
+    sudo cp -a --backup=numbered "$conf" "$conf.before-nova"
+    { echo; cat "$tmp/block"; } | sudo tee -a "$conf" >/dev/null
 else
-    [[ $("$pm" -Q pacman) == "pacman $version" ]] || die "pacman changed during build."
-    verify
-    sudo "$pm" -U "$pkg"
-    /usr/bin/nova -Q pacman
-    /usr/bin/nova -V
+    sed -n '/^# BEGIN LungoOS Nova$/,/^# END LungoOS Nova$/p' "$conf" | cmp - "$tmp/block"
 fi
+sudo "$pm" -Syu --needed nova/nova-lungo
+[[ $(readlink /usr/bin/pacman) == nova ]] || die "Check the Nova activation hook."
+/usr/bin/nova -V

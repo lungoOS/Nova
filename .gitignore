@@ -26,6 +26,10 @@ compile_commands.json
 *.pkg.tar.zst
 *.pkg.tar.gz
 *.src.tar.gz
+!repo/x86_64/*.pkg.tar.zst
+!repo/x86_64/*.src.tar.gz
+!packaging/nova.install
+*.dpapi
 pkg/
 src/
 *.install

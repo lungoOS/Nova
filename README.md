@@ -1,73 +1,87 @@
 # Nova
 
-Nova is an independent LungoOS/XungoOS fork of [pacman 7.1.0](https://gitlab.archlinux.org/pacman/pacman/-/tree/v7.1.0).
-It contains pacman source code by Judd Vinet (2002–2006), the Pacman Development Team
-(2006–2025) and other [contributors](AUTHORS). Arch Linux does not maintain this fork.
+Nova is a pacman fork for LungoOS/XungoOS. Both `nova` and `pacman` run Nova.
+The Arch package `pacman` still supplies libalpm, makepkg, the keyring tools
+and a recovery executable. Arch Linux does not maintain or endorse Nova.
 
-## Replace pacman on Arch Linux x86_64
+Based on [pacman v7.1.0](https://gitlab.archlinux.org/pacman/pacman/-/tree/v7.1.0).
+Copyright © 2002–2006 Judd Vinet and © 2006–2025 Pacman Development Team.
+See [AUTHORS](AUTHORS) for the upstream history and dated modifications,
+and [TRANSLATORS](TRANSLATORS) for translation credits.
 
-Both `/usr/bin/nova` and `/usr/bin/pacman` run Nova after installation.
-The local package keeps the name `pacman` and adds a .1 release suffix and
-a versioned `nova-lungo` provision. This keeps backup file tracking and dependencies intact.
-**A newer official pacman package will replace Nova on a normal upgrade.**
-Keep security updates enabled. Review and rebuild Nova against the new release before switching again.
+## Install on Arch Linux x86_64
 
-Use a disposable VM first. Keep a working rescue environment and system backup.
-Start with a working official pacman 7.1.x with integer pkgrel, libalpm 16,
-a current Arch keyring and a matching core/pacman version on an HTTPS mirror.
-Install prerequisites as part of a full upgrade if needed.
+Use a VM first and keep a rescue environment. Requires a working official
+pacman 7.1 with libalpm 16, an initialized pacman keyring and sudo.
+If you installed the older Nova build packaged as pacman, first run
+`./start.sh rollback` as the same user who installed it.
 
 ```sh
-sudo /usr/bin/pacman -Syu --needed base-devel meson ninja
+git clone https://github.com/lungoOS/Nova.git
+cd Nova
 ./start.sh check
-./start.sh build
 ./start.sh install
-/usr/bin/pacman -V
+pacman -V
 ```
 
-Run the script as your regular user. Without arguments it runs only the preflight.
-The check downloads and verifies the matching official archive against the local
-sync database and trusted signing keys. Build creates a local package without
-installing it. Install repeats the build and asks sudo to run pacman -U.
-Review the transaction before confirming. Expect only a pacman upgrade.
-The local package is unsigned by default. If local signatures are mandatory,
-use your trusted package signing setup and install the signed build manually.
-Do not weaken signature policy.
+Check the signing key fingerprint independently before granting trust.
+The installer locally signs this key in pacman's **system-wide** keyring.
+That trust extends to packages outside the Nova repository.
 
-The build compares installed package lists, then tests replacement and rollback
-under fakeroot in a temporary root. The test skips dependencies and scriptlets
-only inside the empty test root. It cannot test your system hooks or power loss.
-The installer uses the existing pacman configuration, database, keyring, hooks
-and cache. It never imports a separate Nova database. If an earlier installer
-changed package state separately, reconcile it before switching.
+```text
+CC28 4716 7E57 54AB CA40  34A0 C431 4A0C 1A3F DA0D
+```
+
+The installer backs up /etc/pacman.conf as /etc/pacman.conf.before-nova,
+appends a [nova] repository with required database and package signatures,
+and requests a full system upgrade with nova-lungo. If interrupted after
+configuration, rerun install. If you cancel before installation, remove
+the marked configuration block and use `sudo pacman-key --delete` with
+the fingerprint above (without spaces) to withdraw trust.
+
+## Updates
+
+```sh
+sudo nova -Syu
+```
+
+The same works via `sudo pacman -Syu`. New **signed package releases** are
+installed during a full upgrade. Pushing a source commit alone does not publish
+a release. No background job runs. A new libalpm ABI needs a compatible Nova
+release. Never force past the dependency check. Roll back first if necessary.
+
+After an Arch pacman upgrade the ALPM hook saves the new executable in
+`/usr/lib/nova-lungo/pacman-original` and atomically switches /usr/bin/pacman
+back to Nova. Pacman still owns that path, so file integrity tools such as
+`pacman -Qkk pacman` can report a changed file type. A skipped or failed hook
+can leave the Arch executable active. Check `pacman -V` and the hook output.
+After fixing the failure run `sudo /usr/lib/nova-lungo/switch activate`.
+Nova uses the existing pacman.conf, database, keys, hooks and cache.
+The experimental automatic AUR helper is disabled.
 
 ## Rollback
-
-Keep the original signed archive and its .sig in
-`$XDG_DATA_HOME/nova-lungo/<version>/` (default `~/.local/share/nova-lungo/<version>/`).
-Use the same account and data directory as during installation.
 
 ```sh
 ./start.sh rollback
 /usr/bin/pacman -V
 ```
 
-Rollback uses `/usr/lib/nova-lungo/pacman-original` to reinstall the verified
-official package. It does not undo unrelated package transactions.
-If Nova fails, the original CLI is available at that path while the local package
-is installed. It still needs working system libraries and a readable database.
+This removes nova-lungo, restores the most recently saved Arch executable,
+removes the installer-managed repository block and withdraws trust in its key.
+If the backup is missing, removal stops. Restore the official package from
+a trusted rescue environment before retrying. Other upgrades remain installed.
 
-## Source and licensing
+## Source and redistribution
 
-The supported Meson target builds the Nova CLI against the system libalpm.
-The package includes the original Arch tools, libraries and configuration from
-the signed archive. The legacy library, scripts, documentation, translations and
-experimental AUR helper in this repository are not built. Missing repository
-targets fail normally. Review AUR recipes separately.
+Nova is distributed under [GPLv3](LICENSE), without warranty. The inherited
+source retains [GPLv2 or later](COPYING) notices and other per-file terms.
+The CLI is built from src/nova and src/common against system libalpm.
+The inherited library, utilities, translations and historical build instructions
+are not part of the binary package.
 
-Nova is distributed under [GPLv3](LICENSE). Inherited pacman source retains its
-[GPLv2 or later](COPYING) notices and other per-file terms. See [AUTHORS](AUTHORS)
-and [TRANSLATORS](TRANSLATORS). This workflow builds locally. Before distributing
-binaries, provide corresponding source for the exact build, including the matching
-[Arch packaging sources](https://gitlab.archlinux.org/archlinux/packaging/packages/pacman)
-and upstream sources for bundled tools and libraries.
+[Signed packages and their corresponding source archives](repo/x86_64)
+are published together. Match the filename before the .pkg.tar.zst and
+.src.tar.gz suffixes. The source includes the build and installation scripts.
+To rebuild, extract the source archive in a clean directory, install base-devel,
+meson and ninja, then run `./start.sh build` as a regular user.
+For release and test instructions see [packaging](packaging/README.md).

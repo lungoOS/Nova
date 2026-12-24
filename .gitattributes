@@ -1,1 +1,7 @@
 *.py  diff=python
+*.sh text eol=lf
+PKGBUILD text eol=lf
+packaging/switch text eol=lf
+*.install text eol=lf
+*.gpg binary
+repo/x86_64/* binary

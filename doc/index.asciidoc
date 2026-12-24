@@ -212,8 +212,8 @@ set appropriate paths and build options that are correct for your system.
 === Mailing List
 
 There is a mailing list devoted to nova development, hosted by Arch Linux.
-link:https://lists.archlinux.org/listinfo/nova-dev/[Subscribe] or
-link:https://lists.archlinux.org/pipermail/nova-dev/[view the archives].
+link:https://lists.archlinux.org/listinfo/pacman-dev/[Subscribe] or
+link:https://lists.archlinux.org/pipermail/pacman-dev/[view the archives].
 
 === Source Code
 

@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+cd /usr/bin
+backup=/usr/lib/nova-lungo/pacman-original
+fail() { echo "Nova: $*" >&2; exit 1; }
+# Both filesystems may differ. Rename temporary files in their own directory.
+tmp=$(mktemp -d .nova.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+case ${1:-} in
+    activate)
+        ./nova -V >/dev/null || fail "Nova failed its startup check"
+        if [[ -L pacman ]]; then
+            [[ $(readlink pacman) == nova && -x $backup ]] || fail "Unexpected pacman link"
+            exit 0
+        fi
+        [[ -f pacman && -x pacman ]] || fail "No pacman binary"
+        ./pacman -V | grep -F 'Pacman v' >/dev/null || fail "Unexpected pacman executable"
+        install -m755 pacman "$backup.new"
+        mv -Tf "$backup.new" "$backup"
+        ln -s nova "$tmp/pacman"
+        mv -Tf "$tmp/pacman" pacman
+        ;;
+    check)
+        if [[ -L pacman ]]; then
+            [[ $(readlink pacman) == nova && -x $backup ]] || fail "Missing original pacman"
+            "$backup" -V >/dev/null || fail "Original pacman cannot start"
+        else
+            [[ -x pacman ]] || fail "Missing pacman"
+        fi
+        ;;
+    restore)
+        if [[ -L pacman ]]; then
+            [[ $(readlink pacman) == nova && -x $backup ]] || fail "Cannot restore pacman"
+            cp -p "$backup" "$tmp/pacman"
+            mv -Tf "$tmp/pacman" pacman
+        fi
+        [[ -x pacman ]] || fail "Missing pacman"
+        rm -f -- "$backup"
+        ;;
+    *) fail "Use activate, check or restore" ;;
+esac

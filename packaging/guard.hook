@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Remove
+Type = Package
+Target = nova-lungo
+
+[Action]
+Description = Checking the original pacman executable before removing Nova...
+When = PreTransaction
+Exec = /usr/lib/nova-lungo/switch check
+AbortOnFail
