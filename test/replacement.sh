@@ -21,7 +21,9 @@ for name in bash mv cp rm mktemp ln install grep readlink; do
     cp -L "/usr/bin/$name" "$root/usr/bin/"
 done
 ln -s bash "$root/bin/sh"
-ldd "$root"/usr/bin/* /usr/bin/pacman | awk '$3 ~ /^\// {print $3} $1 ~ /^\// && $2 ~ /^\(/ {print $1}' |
+pm=/usr/bin/pacman
+if [[ -x /usr/lib/nova-lungo/pacman-original ]]; then pm=/usr/lib/nova-lungo/pacman-original; fi
+ldd "$root"/usr/bin/* "$pm" | awk '$3 ~ /^\// {print $3} $1 ~ /^\// && $2 ~ /^\(/ {print $1}' |
     sort -u | while read -r lib; do cp -L "$lib" "$root/usr/lib/"; done
 chmod 700 "$root/keys"
 export GNUPGHOME=$root/keys
@@ -42,19 +44,21 @@ args=(--root "$root" --config "$root/test.conf" --dbpath "$root/var/lib/pacman"
 # The temporary root lacks the rest of the distribution.
 cp "$archive" "$root/original.pkg.tar.zst"
 rm -f "$root"/usr/lib/libalpm.so*
-/usr/bin/pacman "${args[@]}" -Udd "$root/original.pkg.tar.zst"
+"$pm" "${args[@]}" -Udd "$root/original.pkg.tar.zst"
 echo '# user settings' >> "$root/etc/pacman.conf"
 cp "$root/etc/pacman.conf" "$root/expected"
 cp "$root/usr/bin/pacman" "$root/expected-bin"
-/usr/bin/pacman "${args[@]}" -Syudd nova-lungo
+"$pm" "${args[@]}" -Syudd nova-lungo
 check_nova() {
     cmp "$root/expected" "$root/etc/pacman.conf"
-    [[ $(readlink "$root/usr/bin/pacman") == nova ]]
-    "$root/usr/bin/pacman" -V | grep -F 'Nova v'
+    [[ ! -e $root/usr/bin/pacman && ! -L $root/usr/bin/pacman ]]
+    (unset PACMAN; source "$root/etc/makepkg.conf.d/nova-lungo.conf"; [[ $PACMAN == /usr/bin/nova ]])
+    "$root/usr/bin/nova" -V | grep -F 'Nova v'
     cmp "$root/expected-bin" "$root/usr/lib/nova-lungo/pacman-original"
 }
 check_nova
-# Simulate an older local release and upgrade from the signed database.
+# Simulate the legacy compatibility link and upgrade from the signed database.
+ln -s nova "$root/usr/bin/pacman"
 localdb=$root/var/lib/pacman/local
 dir=$(echo "$localdb"/nova-lungo-*)
 sed -i '/^%VERSION%$/{n;s/.*/1.0-1/;}' "$dir/desc"
@@ -73,5 +77,5 @@ mv "$root/hidden" "$root/usr/lib/nova-lungo/pacman-original"
 "$root/usr/lib/nova-lungo/pacman-original" "${args[@]}" -Rdd nova-lungo
 cmp "$root/expected" "$root/etc/pacman.conf"
 cmp "$root/expected-bin" "$root/usr/bin/pacman"
-[[ ! -e $root/usr/bin/nova ]]
+[[ ! -e $root/usr/bin/nova && ! -e $root/etc/makepkg.conf.d/nova-lungo.conf ]]
 echo 'Signed upgrade, pacman reinstallation and rollback passed.'

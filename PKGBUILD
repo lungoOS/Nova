@@ -2,7 +2,7 @@
 # Run packaging/release.sh to stage a clean source tree outside the checkout.
 pkgname=nova-lungo
 pkgver=7.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Nova package manager for LungoOS, derived from pacman'
 arch=(x86_64)
 url=https://github.com/lungoOS/Nova
@@ -21,13 +21,18 @@ build() {
 
 check() {
     ./build/nova -V | grep -F 'Pacman Development Team'
-    /usr/bin/pacman -Q > expected
+    local reference=/usr/bin/pacman
+    if [[ -x /usr/lib/nova-lungo/pacman-original ]]; then
+        reference=/usr/lib/nova-lungo/pacman-original
+    fi
+    "$reference" -Q > expected
     ./build/nova -Q > actual
     cmp expected actual
 }
 
 package() {
     DESTDIR="$pkgdir" meson install -C build --no-rebuild
+    install -Dm644 packaging/makepkg.conf "$pkgdir/etc/makepkg.conf.d/nova-lungo.conf"
     install -Dm755 packaging/refresh "$pkgdir/usr/lib/nova-lungo/refresh"
     install -Dm644 packaging/nova.gpg "$pkgdir/usr/lib/nova-lungo/nova.gpg"
     install -Dm755 packaging/switch "$pkgdir/usr/lib/nova-lungo/switch"

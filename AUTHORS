@@ -17,6 +17,7 @@ Nova changes: https://github.com/lungoOS/Nova (git shortlog -sn HEAD).
 defaults and added an Arch package replacement and rollback workflow.
 2026-12-24: separate Nova package, signed update repository and activation hook.
 2026-12-24: added an unprivileged Git mirror for private release access.
+2026-12-24: removed the pacman command during activation and configured makepkg for Nova.
 The upstream authors do not maintain or endorse these modifications.
 
 Upstream git shortlog -sn v7.1.0 (commit counts and names, excluding emails)

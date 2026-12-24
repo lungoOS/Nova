@@ -51,7 +51,7 @@ if [[ $mode == rollback ]]; then
     exit 0
 fi
 
-if [[ -L $pm && -x $fallback ]]; then
+if [[ -x $fallback && ( -L $pm || ! -e $pm ) ]]; then
     "$fallback" -Qq nova-lungo >/dev/null 2>&1 || die "Run ./start.sh rollback for the previous Nova build first."
     pm=$fallback
 fi
@@ -90,5 +90,5 @@ else
     sed -n '/^# BEGIN LungoOS Nova$/,/^# END LungoOS Nova$/p' "$conf" | cmp - "$tmp/block"
 fi
 sudo "$pm" -Syu --needed nova/nova-lungo
-[[ $(readlink /usr/bin/pacman) == nova ]] || die "Check the Nova activation hook."
+[[ ! -e /usr/bin/pacman && ! -L /usr/bin/pacman && -x $fallback ]] || die "Check the Nova activation hook."
 /usr/bin/nova -V

@@ -5,38 +5,49 @@ export PATH=/usr/bin LC_ALL=C
 cd /usr/bin
 backup=/usr/lib/nova-lungo/pacman-original
 fail() { echo "Nova: $*" >&2; exit 1; }
-# Both filesystems may differ. Rename temporary files in their own directory.
-tmp=$(mktemp -d .nova.XXXXXXXX)
-trap 'rm -rf -- "$tmp"' EXIT
+
+check_backup() {
+    [[ -f $backup && ! -L $backup && -x $backup ]] || fail "Missing original pacman"
+    "$backup" -V | grep -F 'Pacman v' >/dev/null || fail "Invalid pacman backup"
+}
+if [[ -L pacman && $(readlink pacman) != nova ]]; then
+    fail "Unexpected pacman link"
+fi
+
 case ${1:-} in
     activate)
         ./nova -V >/dev/null || fail "Nova failed its startup check"
         if [[ -L pacman ]]; then
-            [[ $(readlink pacman) == nova && -x $backup ]] || fail "Unexpected pacman link"
-            exit 0
+            # Upgrade from Nova versions that kept a compatibility link.
+            check_backup
+            rm -- pacman
+        elif [[ -e pacman ]]; then
+            [[ -f pacman && -x pacman ]] || fail "Unexpected pacman path"
+            ./pacman -V | grep -F 'Pacman v' >/dev/null || fail "Unexpected pacman executable"
+            cp -p pacman "$backup.new"
+            mv -Tf "$backup.new" "$backup"
+            check_backup
+            rm -- pacman
+        else
+            check_backup
         fi
-        [[ -f pacman && -x pacman ]] || fail "No pacman binary"
-        ./pacman -V | grep -F 'Pacman v' >/dev/null || fail "Unexpected pacman executable"
-        install -m755 pacman "$backup.new"
-        mv -Tf "$backup.new" "$backup"
-        ln -s nova "$tmp/pacman"
-        mv -Tf "$tmp/pacman" pacman
         ;;
     check)
-        if [[ -L pacman ]]; then
-            [[ $(readlink pacman) == nova && -x $backup ]] || fail "Missing original pacman"
-            "$backup" -V >/dev/null || fail "Original pacman cannot start"
+        if [[ -L pacman || ! -e pacman ]]; then
+            check_backup
         else
-            [[ -x pacman ]] || fail "Missing pacman"
+            [[ -f pacman && -x pacman ]] || fail "Unexpected pacman path"
         fi
         ;;
     restore)
-        if [[ -L pacman ]]; then
-            [[ $(readlink pacman) == nova && -x $backup ]] || fail "Cannot restore pacman"
+        if [[ -L pacman || ! -e pacman ]]; then
+            check_backup
+            tmp=$(mktemp -d .nova.XXXXXXXX)
+            trap 'rm -rf -- "$tmp"' EXIT
             cp -p "$backup" "$tmp/pacman"
             mv -Tf "$tmp/pacman" pacman
         fi
-        [[ -x pacman ]] || fail "Missing pacman"
+        [[ -f pacman && -x pacman ]] || fail "Missing pacman"
         rm -f -- "$backup"
         ;;
     *) fail "Use activate, check or restore" ;;

@@ -1,6 +1,6 @@
 # Nova
 
-Nova is a pacman fork for LungoOS/XungoOS. Both `nova` and `pacman` run Nova.
+Nova is a pacman fork for LungoOS/XungoOS. Use `nova` for all package operations.
 The Arch package `pacman` still supplies libalpm, makepkg, the keyring tools
 and a recovery executable. Arch Linux does not maintain or endorse Nova.
 
@@ -21,7 +21,7 @@ git clone https://github.com/lungoOS/Nova.git
 cd Nova
 ./start.sh check
 ./start.sh install
-pacman -V
+nova -V
 ```
 
 Check the signing key fingerprint independently before granting trust.
@@ -59,16 +59,19 @@ Git object cache and world-readable signed package files.
 sudo nova -Syu
 ```
 
-The same works via `sudo pacman -Syu`. New **signed package releases** are
+New **signed package releases** are
 installed during a full upgrade. Pushing a source commit alone does not publish
 a release. No background job runs. A new libalpm ABI needs a compatible Nova
 release. Never force past the dependency check. Roll back first if necessary.
 
 After an Arch pacman upgrade the ALPM hook saves the new executable in
-`/usr/lib/nova-lungo/pacman-original` and atomically switches /usr/bin/pacman
-back to Nova. Pacman still owns that path, so file integrity tools such as
-`pacman -Qkk pacman` can report a changed file type. A skipped or failed hook
-can leave the Arch executable active. Check `pacman -V` and the hook output.
+`/usr/lib/nova-lungo/pacman-original` and removes /usr/bin/pacman.
+The command `pacman` is intentionally unavailable until rollback. Clear
+cached shell paths with `hash -r`. The package installs a makepkg drop-in
+that defaults PACMAN to /usr/bin/nova. Configure other tools to use Nova.
+Hardcoded calls to pacman will fail. Integrity checks such as `nova -Qkk pacman`
+will report the missing path. A skipped or failed hook can leave the Arch
+executable active. Check `command -v pacman` and the hook output.
 After fixing the failure run `sudo /usr/lib/nova-lungo/switch activate`.
 Nova uses the existing pacman.conf, database, keys, hooks and cache.
 The experimental automatic AUR helper is disabled.
