@@ -3,7 +3,6 @@ nova_sources = files('''
   conf.h conf.c
   database.c
   deptest.c
-  aur.c
   files.c
   package.h package.c
   nova.h nova.c

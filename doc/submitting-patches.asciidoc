@@ -20,7 +20,7 @@ started with Git if you have not worked with it before.
 
 The nova code can be fetched using the following command:
 
-	git clone https://gitlab.archlinux.org/nova/nova.git
+	git clone https://github.com/lungoOS/Nova.git
 
 
 Before making large changes

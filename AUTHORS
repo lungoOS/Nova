@@ -1,0 +1,18 @@
+Nova is an independent fork of pacman for LungoOS/XungoOS.
+Upstream source reference: https://gitlab.archlinux.org/pacman/pacman/-/tree/v7.1.0
+
+Copyright (C) 2002-2006 Judd Vinet <jvinet@zeroflux.org>
+Copyright (C) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
+
+The pacman 7.1.0 documentation credits Allan McRae, Andrew Gregory and
+Morgan Adamiec as maintainers and Judd Vinet, Aurelien Foret, Aaron Griffin,
+Dan McGee, Xavier Chantry, Nagy Gabor, Dave Reisner and Eli Schwartz as
+past major contributors. See individual files and TRANSLATORS for more credits.
+For the full upstream history, run git shortlog -sn v7.1.0 in a clone of
+https://gitlab.archlinux.org/pacman/pacman.git (the Nova import lacks that history).
+
+Nova changes: https://github.com/lungoOS/Nova (git shortlog -sn HEAD).
+2026-08-05 to 2026-08-06: renamed fork and experimental AUR integration.
+2026-12-24: restored credits, disabled automatic AUR builds, changed frontend
+defaults and added an Arch package replacement and rollback workflow.
+The upstream authors do not maintain or endorse these modifications.

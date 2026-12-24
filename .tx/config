@@ -1,17 +1,17 @@
 [main]
 host = https://www.transifex.com
 
-[o:toofishes:p:archlinux-nova:r:libalpm-pot]
+[o:toofishes:p:archlinux-pacman:r:libalpm-pot]
 file_filter = lib/libalpm/po/<lang>.po
 source_file = lib/libalpm/po/libalpm.pot
 source_lang = en
 
-[o:toofishes:p:archlinux-nova:r:nova-pot]
+[o:toofishes:p:archlinux-pacman:r:nova-pot]
 file_filter = src/nova/po/<lang>.po
 source_file = src/nova/po/nova.pot
 source_lang = en
 
-[o:toofishes:p:archlinux-nova:r:nova-scripts-pot]
+[o:toofishes:p:archlinux-pacman:r:nova-scripts-pot]
 file_filter = scripts/po/<lang>.po
 source_file = scripts/po/nova-scripts.pot
 source_lang = en

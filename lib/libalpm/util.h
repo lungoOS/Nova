@@ -1,7 +1,8 @@
 /*
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
  *  util.h
  *
- *  Copyright (c) 2006-2025 Nova Development Team <nova-dev@lists.archlinux.org>
+ *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
  *  Copyright (c) 2002-2006 by Judd Vinet <jvinet@zeroflux.org>
  *  Copyright (c) 2005 by Aurelien Foret <orelien@chez.com>
  *  Copyright (c) 2005 by Christian Hamar <krics@linuxforum.hu>

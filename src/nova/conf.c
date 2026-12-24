@@ -1,7 +1,8 @@
 /*
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
  *  conf.c
  *
- *  Copyright (c) 2006-2025 Nova Development Team <nova-dev@lists.archlinux.org>
+ *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
  *  Copyright (c) 2002-2006 by Judd Vinet <jvinet@zeroflux.org>
  *
  *  This program is free software; you can redistribute it and/or modify
@@ -179,9 +180,9 @@ void config_repo_free(config_repo_t *repo)
 }
 
 /** Helper function for download_with_xfercommand() */
-static char *get_filename(const char *url)
+static const char *get_filename(const char *url)
 {
-	char *filename = strrchr(url, '/');
+	const char *filename = strrchr(url, '/');
 	if(filename != NULL) {
 		filename++;
 	}
@@ -295,7 +296,8 @@ static int download_with_xfercommand(void *ctx, const char *url,
 	int usepart = 0;
 	int cwdfd = -1;
 	struct stat st;
-	char *destfile, *tempfile, *filename;
+	char *destfile, *tempfile;
+	const char *filename;
 	const char **argv;
 	size_t i;
 
@@ -909,7 +911,7 @@ static int setup_libalpm(void)
 		pm_printf(ALPM_LOG_ERROR, _("failed to initialize alpm library:\n(root: %s, dbpath: %s)\n%s\n"),
 		        config->rootdir, config->dbpath, alpm_strerror(err));
 		if(err == ALPM_ERR_DB_VERSION) {
-			fprintf(stderr, _("try running nova-db-upgrade\n"));
+			fprintf(stderr, _("try running pacman-db-upgrade\n"));
 		}
 		return -1;
 	}

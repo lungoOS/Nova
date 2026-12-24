@@ -66,11 +66,11 @@ configuration files dealing with nova.
 === Changelog
 
 For a good idea of what is going on in nova development, take a look at the
-link:https://gitlab.archlinux.org/nova/nova[Git summary page] for the
+link:https://github.com/lungoOS/Nova[Git summary page] for the
 project.
 
 See the most recent
-link:https://gitlab.archlinux.org/nova/nova/-/blob/master/NEWS[NEWS]
+link:https://gitlab.archlinux.org/pacman/pacman/-/blob/v7.1.0/NEWS[NEWS]
 file for a not-as-frequently-updated list of changes. However, this should
 contain the biggest changes in a format more concise than the commit log.
 
@@ -194,9 +194,9 @@ contain the biggest changes in a format more concise than the commit log.
 |======
 
 Source code for releases since moving to gitlab is available at
-link:https://gitlab.archlinux.org/nova/nova/-/releases[].
+link:https://github.com/lungoOS/Nova/releases[].
 Source code for historical releases is available at
-link:https://sources.archlinux.org/other/nova/[]. To install, download the newest
+link:https://github.com/lungoOS/Nova/releases/[]. To install, download the newest
 available source tarball, unpack it in a directory, and run the three magic
 commands:
 
@@ -224,11 +224,11 @@ these trees).
 
 The current development tree can be fetched with the following command:
 
-	git clone https://gitlab.archlinux.org/nova/nova.git
+	git clone https://github.com/lungoOS/Nova.git
 
 which will fetch the full development history into a directory named nova.
 You can browse the source as well using
-link:https://gitlab.archlinux.org/nova/nova/[gitlab].
+link:https://github.com/lungoOS/Nova/[gitlab].
 
 If you are interested in hacking on nova, it is highly recommended you join
 the mailing list mentioned above, as well as take a quick glance at our
@@ -243,13 +243,13 @@ link:translation-help.html[translation-help].
 == Bugs
 
 If you find bugs (which is quite likely), please report them to the issue
-tracker at link:https://gitlab.archlinux.org/nova/nova/-/issues[] with
+tracker at link:https://github.com/lungoOS/Nova/issues[] with
 specific information such as your command-line, the nature of the bug, and even
 the package database if it helps.
 
 == Copyright
 
-nova is Copyright (C) 2006-2025 Nova Development Team
-<nova-dev@lists.archlinux.org> and Copyright (C) 2002-2006 Judd Vinet
+Upstream pacman is Copyright (C) 2006-2025 Pacman Development Team
+<pacman-dev@lists.archlinux.org> and Copyright (C) 2002-2006 Judd Vinet
 <jvinet@zeroflux.org> and is licensed through the GNU General Public License,
 version 2 or later.

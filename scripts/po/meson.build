@@ -2,8 +2,8 @@ i18n.gettext(
   'nova-scripts',
   args : [
     '--directory=@0@'.format(meson.current_source_dir()),
-    '--msgid-bugs-address=https://gitlab.archlinux.org/nova/nova/-/issues',
-    '--copyright-holder="Nova Development Team <nova-dev@lists.archlinux.org>"',
+    '--msgid-bugs-address=https://github.com/lungoOS/Nova/issues',
+    '--copyright-holder="Pacman Development Team <pacman-dev@lists.archlinux.org>"',
     '--language', 'shell',
 
     '--keyword=_',

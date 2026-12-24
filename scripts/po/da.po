@@ -1,5 +1,5 @@
 # SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR "Nova Development Team <nova-dev@lists.archlinux.org>"
+# Copyright (C) YEAR "Pacman Development Team <pacman-dev@lists.archlinux.org>"
 # This file is distributed under the same license as the nova-scripts package.
 #
 # Translators:
@@ -20,12 +20,12 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Arch Linux Nova package manager\n"
-"Report-Msgid-Bugs-To: https://gitlab.archlinux.org/nova/nova/-/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/lungoOS/Nova/issues\n"
 "POT-Creation-Date: 2025-11-01 20:25+1000\n"
 "PO-Revision-Date: 2011-08-08 22:35+0000\n"
 "Last-Translator: Frederik “Freso” S. Olesen <transifex.net@freso.dk>, "
 "2012-2013\n"
-"Language-Team: Danish (http://app.transifex.com/toofishes/archlinux-nova/"
+"Language-Team: Danish (http://app.transifex.com/toofishes/archlinux-pacman/"
 "language/da/)\n"
 "Language: da\n"
 "MIME-Version: 1.0\n"

@@ -1,7 +1,8 @@
 /*
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
  *  sandbox_syscalls.c
  *
- *  Copyright (c) 2021-2022 Nova Development Team <nova-dev@lists.archlinux.org>
+ *  Copyright (c) 2021-2022 Pacman Development Team <pacman-dev@lists.archlinux.org>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
