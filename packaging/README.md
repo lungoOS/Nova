@@ -11,7 +11,7 @@
    and temporary root. The empty test system skips dependency resolution.
 5. Commit repo/x86_64 together with the staged source to main. Keep previous
    package, source and signature pairs available. The database points only
-   to the latest build. Verify the raw GitHub files after publishing.
+   to the latest build. Verify the signed mirror from a fresh authenticated clone.
 
 The public key in nova.gpg verifies packages, sources and the database.
 Never commit secret keys. Key rotation needs a separately authenticated

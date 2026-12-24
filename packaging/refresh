@@ -1,0 +1,54 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C GIT_TERMINAL_PROMPT=0
+base=/var/lib/nova-lungo
+if (( EUID == 0 )); then
+    [[ -d $base && ! -L $base ]] || exit 1
+    uid=$(stat -c %u "$base")
+    (( uid > 0 )) || exit 1
+    cd /
+    exec /usr/bin/setpriv --reuid="$uid" --regid="$(id -g "$uid")" --init-groups \
+        --reset-env --no-new-privs /usr/bin/timeout 90 /usr/lib/nova-lungo/refresh </dev/null
+fi
+
+key=/usr/lib/nova-lungo/nova.gpg
+if [[ ${1:-} == seed ]]; then
+    key=$PWD/packaging/nova.gpg
+    seed=$PWD/repo/x86_64
+fi
+[[ -d $base && ! -L $base && -O $base ]] || exit 1
+cd "$base"
+umask 077
+exec 9>.lock
+flock -w 15 9
+stage=$(mktemp -d release.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+if [[ -n ${seed:-} ]]; then
+    cp "$seed"/{nova.db,nova.db.sig,*.pkg.tar.zst,*.pkg.tar.zst.sig} "$stage/"
+else
+    # Never execute checkout scripts or use root's Git credentials.
+    git init --quiet --bare objects.git
+    gitdir=$PWD/objects.git
+    git --git-dir="$gitdir" -c credential.interactive=false fetch --quiet --depth=1 --no-tags \
+        https://github.com/lungoOS/Nova.git refs/heads/main
+    ref=$(git --git-dir="$gitdir" rev-parse FETCH_HEAD)
+    git --git-dir="$gitdir" ls-tree --name-only "$ref:repo/x86_64" > "$stage/list"
+    while IFS= read -r name; do
+        [[ $name == nova.db || $name == nova.db.sig ||
+           $name =~ ^nova-lungo-[a-zA-Z0-9._+-]+\.pkg\.tar\.zst(\.sig)?$ ]] || continue
+        git --git-dir="$gitdir" show "$ref:repo/x86_64/$name" > "$stage/$name"
+    done < "$stage/list"
+    rm "$stage/list"
+fi
+for file in "$stage"/nova.db "$stage"/*.pkg.tar.zst; do
+    gpgv --keyring "$key" "$file.sig" "$file"
+done
+if [[ -f current/nova.db ]] && cmp -s current/nova.db "$stage/nova.db"; then
+    if diff -qr current "$stage" >/dev/null; then exit 0; fi
+fi
+chmod 644 "$stage"/*
+chmod 755 "$stage"
+ln -s "$stage" "$stage.link"
+mv -Tf "$stage.link" current
+trap - EXIT

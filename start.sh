@@ -23,7 +23,7 @@ cat > "$tmp/block" <<'EOF'
 # BEGIN LungoOS Nova
 [nova]
 SigLevel = PackageRequired DatabaseRequired TrustedOnly
-Server = https://raw.githubusercontent.com/lungoOS/Nova/main/repo/$arch
+Server = file:///var/lib/nova-lungo/current
 # END LungoOS Nova
 EOF
 
@@ -75,6 +75,13 @@ if ! grep -Fqx '# BEGIN LungoOS Nova' "$conf"; then
     echo "This grants the Nova signing key system-wide pacman trust and adds [nova]."
     read -rp "Trust this key and continue? [y/N] " answer
     [[ $answer == y || $answer == Y ]] || exit 1
+    base=/var/lib/nova-lungo
+    if [[ ! -e $base ]]; then
+        sudo mkdir -m755 "$base"
+        sudo chown "$UID" "$base"
+    fi
+    [[ ! -L $base && -O $base ]] || die "Unexpected mirror owner. Use the original account."
+    bash packaging/refresh seed
     sudo pacman-key --add packaging/nova.gpg
     sudo pacman-key --lsign-key "$key"
     sudo cp -a --backup=numbered "$conf" "$conf.before-nova"

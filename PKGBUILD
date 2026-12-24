@@ -2,12 +2,12 @@
 # Run packaging/release.sh to stage a clean source tree outside the checkout.
 pkgname=nova-lungo
 pkgver=7.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Nova package manager for LungoOS, derived from pacman'
 arch=(x86_64)
 url=https://github.com/lungoOS/Nova
 license=('GPL-3.0-only')
-depends=('pacman>=7.1' 'libalpm.so=16-64' 'libarchive.so' 'glibc' 'bash' 'coreutils' 'grep')
+depends=('pacman>=7.1' 'libalpm.so=16-64' 'libarchive.so' 'glibc' 'bash' 'coreutils' 'grep' 'git' 'gnupg' 'util-linux' 'diffutils')
 makedepends=('meson' 'ninja')
 install=nova.install
 options=(!debug)
@@ -28,6 +28,8 @@ check() {
 
 package() {
     DESTDIR="$pkgdir" meson install -C build --no-rebuild
+    install -Dm755 packaging/refresh "$pkgdir/usr/lib/nova-lungo/refresh"
+    install -Dm644 packaging/nova.gpg "$pkgdir/usr/lib/nova-lungo/nova.gpg"
     install -Dm755 packaging/switch "$pkgdir/usr/lib/nova-lungo/switch"
     install -Dm644 packaging/guard.hook "$pkgdir/usr/share/libalpm/hooks/01-nova-guard.hook"
     install -Dm644 packaging/nova.hook "$pkgdir/usr/share/libalpm/hooks/99-nova.hook"

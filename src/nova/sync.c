@@ -27,6 +27,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <fnmatch.h>
 
 #include <alpm.h>
@@ -901,6 +902,34 @@ cleanup:
 	return retval;
 }
 
+/* Refresh only the installed system mirror. Skip chroots and custom roots. */
+static void refresh_nova_mirror(void)
+{
+	const char *helper = "/usr/lib/nova-lungo/refresh";
+	int status;
+	pid_t child, result;
+	if(geteuid() != 0 || config->sysroot || strcmp(config->configfile, CONFFILE)
+			|| strcmp(alpm_option_get_root(config->handle), "/")
+			|| access("/var/lib/nova-lungo/current/nova.db", R_OK)
+			|| access(helper, X_OK)) {
+		return;
+	}
+	child = fork();
+	if(child == 0) {
+		execl(helper, helper, (char *)NULL);
+		_Exit(127);
+	}
+	if(child > 0) {
+		do {
+			result = waitpid(child, &status, 0);
+		} while(result == -1 && errno == EINTR);
+		if(result == child && WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+			return;
+		}
+	}
+	pm_printf(ALPM_LOG_WARNING, "Nova mirror refresh failed. Using last signed release.\n");
+}
+
 int nova_sync(alpm_list_t *targets)
 {
 	alpm_list_t *sync_dbs = NULL;
@@ -930,6 +959,7 @@ int nova_sync(alpm_list_t *targets)
 	sync_dbs = alpm_get_syncdbs(config->handle);
 
 	if(config->op_s_sync) {
+		refresh_nova_mirror();
 		/* grab a fresh package list */
 		colon_printf(_("Synchronizing package databases...\n"));
 		alpm_logaction(config->handle, PACMAN_CALLER_PREFIX,

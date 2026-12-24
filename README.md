@@ -39,7 +39,21 @@ configuration, rerun install. If you cancel before installation, remove
 the marked configuration block and use `sudo pacman-key --delete` with
 the fingerprint above (without spaces) to withdraw trust.
 
-## Updates
+## Git access and updates
+
+The signed package database lives in a local mirror at
+`/var/lib/nova-lungo/current`. Install seeds it from this checkout.
+Before a normal system database refresh, Nova fetches main over HTTPS as
+the original installing user. That account needs noninteractive Git read
+access to this repository. For a private repository, configure a credential
+helper on Arch with read-only access. Never put tokens in pacman.conf.
+Test as the installer with `GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/lungoOS/Nova.git HEAD`.
+If Git is unavailable, Nova warns and keeps the last signed mirror. A local
+mirror cannot supply a release it has never fetched. Run
+`/usr/lib/nova-lungo/refresh` as the installing user to retry manually.
+Rollback leaves this local cache in place. The mirror contains a private
+Git object cache and world-readable signed package files.
+
 
 ```sh
 sudo nova -Syu
