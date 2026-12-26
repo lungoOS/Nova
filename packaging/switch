@@ -5,7 +5,6 @@ export PATH=/usr/bin LC_ALL=C
 cd /usr/bin
 backup=/usr/lib/nova-lungo/pacman-original
 fail() { echo "Nova: $*" >&2; exit 1; }
-
 check_backup() {
     [[ -f $backup && ! -L $backup && -x $backup ]] || fail "Missing original pacman"
     "$backup" -V | grep -F 'Pacman v' >/dev/null || fail "Invalid pacman backup"
@@ -13,41 +12,76 @@ check_backup() {
 if [[ -L pacman && $(readlink pacman) != nova ]]; then
     fail "Unexpected pacman link"
 fi
-
+alias_link() {
+    local path=/usr/local/bin/$1
+    if [[ $(readlink "$path" || :) == /usr/bin/nova ]]; then
+        if [[ $2 == no ]]; then rm -- "$path"; fi
+    elif [[ $2 == yes ]]; then
+        if [[ -e $path || -L $path || -e /usr/bin/$1 || -L /usr/bin/$1 ]]; then
+            echo "Nova: skipping $1 (command already exists)" >&2
+        else
+            mkdir -p /usr/local/bin
+            ln -sT /usr/bin/nova "$path"
+        fi
+    fi
+}
+restore_pacman() {
+    if [[ -L pacman || ! -e pacman ]]; then
+        check_backup
+        cp -p "$backup" "$tmp/pacman"
+        mv -Tf "$tmp/pacman" pacman
+    fi
+    [[ -f pacman && -x pacman ]] || fail "Missing pacman"
+    ./pacman -V | grep -F 'Pacman v' >/dev/null || fail "Unexpected pacman executable"
+}
+# Both filesystems may differ. Rename temporary files in their own directory.
+tmp=$(mktemp -d .nova.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
 case ${1:-} in
     activate)
         ./nova -V >/dev/null || fail "Nova failed its startup check"
-        if [[ -L pacman ]]; then
-            # Upgrade from Nova versions that kept a compatibility link.
+        Pacman=yes Apt=no Dnf=no
+        if [[ -f /etc/nova.conf ]]; then
+            while IFS= read -r line || [[ -n $line ]]; do
+                if [[ $line =~ ^[[:space:]]*(Pacman|Apt|Dnf)[[:space:]]*=[[:space:]]*(yes|no)[[:space:]]*$ ]]; then
+                    printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
+                elif [[ $line =~ ^[[:space:]]*(Pacman|Apt|Dnf) ]]; then
+                    fail "Invalid alias setting in /etc/nova.conf"
+                fi
+            done </etc/nova.conf
+        fi
+        alias_link apt "$Apt"
+        alias_link dnf "$Dnf"
+        if [[ $Pacman == no ]]; then
+            restore_pacman
+            install -m755 pacman "$backup.new"
+            mv -Tf "$backup.new" "$backup"
+            exit 0
+        fi
+        if [[ -L pacman || ! -e pacman ]]; then
             check_backup
-            rm -- pacman
-        elif [[ -e pacman ]]; then
-            [[ -f pacman && -x pacman ]] || fail "Unexpected pacman path"
+        else
+            [[ -f pacman && -x pacman ]] || fail "No pacman binary"
             ./pacman -V | grep -F 'Pacman v' >/dev/null || fail "Unexpected pacman executable"
             cp -p pacman "$backup.new"
             mv -Tf "$backup.new" "$backup"
             check_backup
-            rm -- pacman
-        else
-            check_backup
         fi
+        if [[ -L pacman ]]; then exit 0; fi
+        ln -s nova "$tmp/pacman"
+        mv -Tf "$tmp/pacman" pacman
         ;;
     check)
         if [[ -L pacman || ! -e pacman ]]; then
             check_backup
         else
-            [[ -f pacman && -x pacman ]] || fail "Unexpected pacman path"
+            [[ -x pacman ]] || fail "Missing pacman"
         fi
         ;;
     restore)
-        if [[ -L pacman || ! -e pacman ]]; then
-            check_backup
-            tmp=$(mktemp -d .nova.XXXXXXXX)
-            trap 'rm -rf -- "$tmp"' EXIT
-            cp -p "$backup" "$tmp/pacman"
-            mv -Tf "$tmp/pacman" pacman
-        fi
-        [[ -f pacman && -x pacman ]] || fail "Missing pacman"
+        restore_pacman
+        alias_link apt no
+        alias_link dnf no
         rm -f -- "$backup"
         ;;
     *) fail "Use activate, check or restore" ;;

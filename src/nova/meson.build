@@ -1,4 +1,5 @@
 nova_sources = files('''
+  aur.c
   check.h check.c
   conf.h conf.c
   database.c

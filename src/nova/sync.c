@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  sync.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -335,6 +335,9 @@ static int sync_search(alpm_list_t *syncs, alpm_list_t *targets)
 
 		found += !ret;
 	}
+	if(config->aur_enabled && targets && !targets->next) {
+		found += !aur_query(targets->data, "search");
+	}
 
 	return (found == 0);
 }
@@ -403,7 +406,7 @@ static int sync_group(int level, alpm_list_t *syncs, alpm_list_t *targets)
 
 static int sync_info(alpm_list_t *syncs, alpm_list_t *targets)
 {
-	alpm_list_t *i, *j, *k;
+	alpm_list_t *i, *j;
 	int ret = 0;
 
 	if(targets) {
@@ -430,17 +433,18 @@ static int sync_info(alpm_list_t *syncs, alpm_list_t *targets)
 				}
 				founddb = 1;
 
-				for(k = alpm_db_get_pkgcache(db); k; k = alpm_list_next(k)) {
-					alpm_pkg_t *pkg = k->data;
-
-					if(strcmp(alpm_pkg_get_name(pkg), pkgstr) == 0) {
-						dump_pkg_full(pkg, config->op_s_info > 1);
-						foundpkg = 1;
-						break;
-					}
+				alpm_pkg_t *pkg = alpm_db_get_pkg(db, pkgstr);
+				if(pkg) {
+					dump_pkg_full(pkg, config->op_s_info > 1);
+					foundpkg = 1;
 				}
 			}
 
+			if(!foundpkg && config->aur_enabled && (!repo || strcmp(repo, "aur") == 0)) {
+				ret += aur_query(pkgstr, "info");
+				free(name);
+				continue;
+			}
 			if(!founddb) {
 				pm_printf(ALPM_LOG_ERROR,
 						_("repository '%s' does not exist\n"), repo);
@@ -1006,5 +1010,29 @@ int nova_sync(alpm_list_t *targets)
 		}
 	}
 
+	if(config->aur_install) {
+		alpm_list_t *repo = NULL, *aur = NULL;
+		for(alpm_list_t *i = targets; i; i = i->next) {
+			if(aur_is_target(i->data)) {
+				aur = alpm_list_add(aur, i->data);
+			} else {
+				repo = alpm_list_add(repo, i->data);
+			}
+		}
+		int result = 0;
+		if(repo && getuid() != 0) {
+			fprintf(stderr, "Nova: use sudo for repository packages\n");
+			result = 1;
+		} else if(repo) {
+			result = sync_trans(repo);
+		}
+		/* No libalpm transaction lock may be held while running makepkg. */
+		for(alpm_list_t *i = aur; !result && i; i = i->next) {
+			result = aur_query(i->data, "install");
+		}
+		alpm_list_free(repo);
+		alpm_list_free(aur);
+		return result;
+	}
 	return sync_trans(targets);
 }

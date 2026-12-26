@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  query.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -274,7 +274,7 @@ static int is_unrequired(alpm_pkg_t *pkg, unsigned short level)
 	return 0;
 }
 
-static int filter(alpm_pkg_t *pkg)
+static int filter(alpm_pkg_t *pkg, alpm_pkg_t **upgrade)
 {
 	/* check if this package was explicitly installed */
 	if(config->op_q_explicit &&
@@ -295,14 +295,17 @@ static int filter(alpm_pkg_t *pkg)
 		return 0;
 	}
 	/* check if this pkg is outdated */
-	if(config->op_q_upgrade && (alpm_sync_get_new_version(pkg,
-					alpm_get_syncdbs(config->handle)) == NULL)) {
-		return 0;
+	if(config->op_q_upgrade) {
+		alpm_pkg_t *candidate = alpm_sync_get_new_version(pkg, alpm_get_syncdbs(config->handle));
+		if(upgrade) {
+			*upgrade = candidate;
+		}
+		return candidate != NULL;
 	}
 	return 1;
 }
 
-static int display(alpm_pkg_t *pkg)
+static int display(alpm_pkg_t *pkg, alpm_pkg_t *newpkg)
 {
 	int ret = 0;
 
@@ -326,12 +329,19 @@ static int display(alpm_pkg_t *pkg)
 			&& !config->op_q_changelog && !config->op_q_check) {
 		if(!config->quiet) {
 			const colstr_t *colstr = &config->colstr;
-			printf("%s%s %s%s%s", colstr->title, alpm_pkg_get_name(pkg),
+			if(config->style == STYLE_APT) {
+				printf("%s/local %s %s [installed]", alpm_pkg_get_name(pkg),
+						alpm_pkg_get_version(pkg), alpm_pkg_get_arch(pkg));
+			} else if(config->style == STYLE_DNF) {
+				printf("%s.%s  %s  @System", alpm_pkg_get_name(pkg),
+						alpm_pkg_get_arch(pkg), alpm_pkg_get_version(pkg));
+			} else {
+				printf("%s%s %s%s%s", colstr->title, alpm_pkg_get_name(pkg),
 					colstr->version, alpm_pkg_get_version(pkg), colstr->nocolor);
+			}
 
 			if(config->op_q_upgrade) {
 				int usage;
-				alpm_pkg_t *newpkg = alpm_sync_get_new_version(pkg, alpm_get_syncdbs(config->handle));
 				alpm_db_t *db = alpm_pkg_get_db(newpkg);
 				alpm_db_get_usage(db, &usage);
 				
@@ -364,7 +374,7 @@ static int query_group(alpm_list_t *targets)
 
 			for(p = grp->packages; p; p = alpm_list_next(p)) {
 				alpm_pkg_t *pkg = p->data;
-				if(!filter(pkg)) {
+				if(!filter(pkg, NULL)) {
 					continue;
 				}
 				printf("%s %s\n", grp->name, alpm_pkg_get_name(pkg));
@@ -378,7 +388,7 @@ static int query_group(alpm_list_t *targets)
 			if(grp) {
 				const alpm_list_t *p;
 				for(p = grp->packages; p; p = alpm_list_next(p)) {
-					if(!filter(p->data)) {
+					if(!filter(p->data, NULL)) {
 						continue;
 					}
 					if(!config->quiet) {
@@ -399,6 +409,7 @@ static int query_group(alpm_list_t *targets)
 
 int nova_query(alpm_list_t *targets)
 {
+	alpm_pkg_t *upgrade = NULL;
 	int ret = 0;
 	int match = 0;
 	alpm_list_t *i;
@@ -438,8 +449,8 @@ int nova_query(alpm_list_t *targets)
 
 		for(i = alpm_db_get_pkgcache(db_local); i; i = alpm_list_next(i)) {
 			pkg = i->data;
-			if(filter(pkg)) {
-				int value = display(pkg);
+			if(filter(pkg, &upgrade)) {
+				int value = display(pkg, upgrade);
 				if(value != 0) {
 					ret = 1;
 				}
@@ -500,8 +511,8 @@ int nova_query(alpm_list_t *targets)
 			continue;
 		}
 
-		if(filter(pkg)) {
-			int value = display(pkg);
+		if(filter(pkg, &upgrade)) {
+			int value = display(pkg, upgrade);
 			if(value != 0) {
 				ret = 1;
 			}

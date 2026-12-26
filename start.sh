@@ -90,5 +90,5 @@ else
     sed -n '/^# BEGIN LungoOS Nova$/,/^# END LungoOS Nova$/p' "$conf" | cmp - "$tmp/block"
 fi
 sudo "$pm" -Syu --needed nova/nova-lungo
-[[ ! -e /usr/bin/pacman && ! -L /usr/bin/pacman && -x $fallback ]] || die "Check the Nova activation hook."
+[[ -x /usr/bin/pacman && -x $fallback ]] || die "Check the Nova activation hook."
 /usr/bin/nova -V

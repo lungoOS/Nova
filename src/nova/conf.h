@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  conf.h
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -46,6 +46,9 @@ typedef struct __config_repo_t {
 } config_repo_t;
 
 typedef struct __config_t {
+	enum { STYLE_PACMAN, STYLE_APT, STYLE_DNF } style;
+	int aur_enabled, aur_install;
+	const char *aur_action;
 	unsigned short op;
 	unsigned short quiet;
 	unsigned short verbose;

@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  util.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -954,6 +954,7 @@ static void _display_targets(alpm_list_t *targets, int verbose)
 	char *str;
 	off_t isize = 0, rsize = 0, dlsize = 0;
 	unsigned short cols;
+	size_t count = 0, added = 0, removed = 0, changed = 0;
 	alpm_list_t *i, *names = NULL, *header = NULL, *rows = NULL;
 
 	if(!targets) {
@@ -963,6 +964,17 @@ static void _display_targets(alpm_list_t *targets, int verbose)
 	/* gather package info */
 	for(i = targets; i; i = alpm_list_next(i)) {
 		pm_target_t *target = i->data;
+		count++;
+		if(target->install && target->remove) {
+			changed++;
+		} else if(target->install) {
+			added++;
+		} else {
+			removed++;
+		}
+		if(verbose) {
+			rows = alpm_list_add(rows, create_verbose_row(target));
+		}
 
 		if(target->install) {
 			dlsize += alpm_pkg_download_size(target->install);
@@ -974,13 +986,22 @@ static void _display_targets(alpm_list_t *targets, int verbose)
 		}
 	}
 
-	/* form data for both verbose and non-verbose display */
+	cols = getcols();
+	printf("\n");
+	if(config->style == STYLE_DNF) {
+		printf("Transaction Summary\nInstall %zu  Change %zu  Remove %zu\n", added, changed, removed);
+	} else if(config->style == STYLE_APT) {
+		printf("%zu changed, %zu newly installed, %zu to remove.\n", changed, added, removed);
+	}
+	if(verbose) {
+		header = create_verbose_header(count);
+		if(table_display(header, rows, cols) == 0) {
+			goto sizes;
+		}
+	}
+	/* Allocate compact strings only when the table is disabled or too wide. */
 	for(i = targets; i; i = alpm_list_next(i)) {
 		pm_target_t *target = i->data;
-
-		if(verbose) {
-			rows = alpm_list_add(rows, create_verbose_row(target));
-		}
 
 		if(target->install) {
 			pm_asprintf(&str, "%s%s-%s%s", alpm_pkg_get_name(target->install), config->colstr.faint,
@@ -996,24 +1017,13 @@ static void _display_targets(alpm_list_t *targets, int verbose)
 	}
 
 	/* print to screen */
-	pm_asprintf(&str, "%s (%zu)", _("Packages"), alpm_list_count(targets));
-	printf("\n");
-
-	cols = getcols();
-	if(verbose) {
-		header = create_verbose_header(alpm_list_count(targets));
-		if(table_display(header, rows, cols) != 0) {
-			/* fallback to list display if table wouldn't fit */
-			list_display(str, names, cols);
-		}
-	} else {
-		list_display(str, names, cols);
-	}
-	printf("\n");
-
-	table_free(header, rows);
+	pm_asprintf(&str, "%s (%zu)", _("Packages"), count);
+	list_display(str, names, cols);
 	FREELIST(names);
 	free(str);
+sizes:
+	printf("\n");
+	table_free(header, rows);
 	rows = NULL;
 
 	if(dlsize > 0 || config->op_s_downloadonly) {
@@ -1086,7 +1096,7 @@ void display_targets(void)
 	}
 
 	targets = alpm_list_msort(targets, alpm_list_count(targets), target_cmp);
-	_display_targets(targets, config->verbosepkglists);
+	_display_targets(targets, config->verbosepkglists || config->style == STYLE_DNF);
 	FREELIST(targets);
 }
 

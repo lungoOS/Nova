@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  nova.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -108,6 +108,11 @@ static void usage(int op, const char * const myname)
 	if(op == PM_OP_MAIN) {
 		printf("%s:  %s <%s> [...]\n", str_usg, myname, str_opr);
 		printf(_("operations:\n"));
+		puts("    install | reinstall | remove | erase | download <package> ...");
+		puts("    update | makecache | upgrade | full-upgrade | check-update");
+		puts("    search | show | info | list [--installed|--upgradable] | clean");
+		puts("    aur {info|build|install} <package>");
+		puts("    Set NOVA_STYLE=pacman|apt|dnf to change output.");
 		printf("    %s {-h --help}\n", myname);
 		printf("    %s {-V --version}\n", myname);
 		printf("    %s {-D --database} <%s> <%s>\n", myname, str_opt, str_pkg);
@@ -1171,11 +1176,94 @@ static void cl_to_log(int argc, char *argv[])
 	}
 }
 
-/** Main function.
- * @param argc
- * @param argv
- * @return A return code indicating success, failure, etc.
- */
+/* Translate only the first argument; native pacman invocations bypass the mapping. */
+static int frontend(int argc, char **argv)
+{
+	static const struct {
+		const char *verb, *operation;
+	} commands[] = {
+		{"install", "-S"}, {"reinstall", "-S"}, {"remove", "-R"}, {"erase", "-R"},
+		{"download", "-Sw"}, {"search", "-Ss"}, {"show", "-Si"}, {"info", "-Si"},
+		{"list", "-Q"}, {"check-update", "-Qu"}, {"clean", "-Sc"},
+		{"update", "-Sy"}, {"makecache", "-Sy"}, {"upgrade", "-Syu"},
+		{"full-upgrade", "-Syu"}, {"help", "-h"}
+	};
+	char line[256], value[32] = "pacman", aur[16] = "yes";
+	const char *style = getenv("NOVA_STYLE");
+	FILE *fp = fopen("/etc/nova.conf", "r");
+	if(fp) {
+		while(fgets(line, sizeof(line), fp)) {
+			sscanf(line, " Style = %31s", value);
+			sscanf(line, " AUR = %15s", aur);
+		}
+		fclose(fp);
+	}
+	config->aur_enabled = strcmp(aur, "yes") == 0;
+	if(!style) {
+		style = value;
+	}
+	if(strcmp(style, "apt") == 0) {
+		config->style = STYLE_APT;
+	} else if(strcmp(style, "dnf") == 0) {
+		config->style = STYLE_DNF;
+	} else if(strcmp(style, "pacman") != 0) {
+		fprintf(stderr, "Nova: invalid Style; using pacman\n");
+	}
+	if(argc < 2 || argv[1][0] == '-') {
+		return argc;
+	}
+	if(strcmp(argv[1], "aur") == 0) {
+		if(argc != 4 || argv[3][0] == '-' || (strcmp(argv[2], "info") != 0
+					&& strcmp(argv[2], "build") != 0 && strcmp(argv[2], "install") != 0)) {
+			fprintf(stderr, "Usage: nova aur {info|build|install} PACKAGE\n");
+			cleanup(1);
+		}
+		config->aur_action = argv[2];
+		argv[1] = "-Si";
+		argv[2] = argv[3];
+		argv[3] = NULL;
+		return 3;
+	}
+	for(size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
+		if(strcmp(argv[1], commands[i].verb) == 0) {
+			int list = strcmp(argv[1], "list") == 0;
+			const char *op = commands[i].operation;
+			if(strcmp(argv[1], "update") == 0 && strcmp(mbasename(argv[0]), "dnf") == 0) {
+				op = "-Syu";
+			}
+			argv[1] = (char *)op;
+			for(int j = 2; j < argc && strcmp(argv[j], "--") != 0; j++) {
+				if(strcmp(argv[j], "-y") == 0 || strcmp(argv[j], "--assumeyes") == 0
+						|| strcmp(argv[j], "--yes") == 0) {
+					argv[j] = "--noconfirm";
+				} else if(list && strcmp(argv[j], "--installed") == 0) {
+					memmove(argv + j, argv + j + 1, (argc - j) * sizeof(*argv));
+					argc--;
+					j--;
+				} else if(list && strcmp(argv[j], "--upgradable") == 0) {
+					argv[j] = "-u";
+				} else if((strcmp(op, "-S") == 0 || strcmp(op, "-R") == 0)
+						&& (strcmp(argv[j], "-s") == 0 || strcmp(argv[j], "--simulate") == 0)) {
+					argv[j] = "--print";
+				} else if(argv[j][0] == '-' && strcmp(argv[j], "--print") != 0
+						&& strcmp(argv[j], "--needed") != 0 && strcmp(argv[j], "--noconfirm") != 0
+						&& strcmp(argv[j], "--help") != 0 && strcmp(argv[j], "-h") != 0
+						&& strcmp(argv[j], "-q") != 0 && strcmp(argv[j], "--quiet") != 0) {
+					fprintf(stderr, "Nova: unsupported option %s; use native syntax for pacman flags\n", argv[j]);
+					cleanup(1);
+				}
+			}
+			if(strcmp(op, "-Sy") == 0) {
+				fprintf(stderr, "Nova: run 'nova upgrade' before installing packages; Arch does not support partial upgrades.\n");
+			}
+			return argc;
+		}
+	}
+	fprintf(stderr, "Nova: unknown command: %s\n", argv[1]);
+	cleanup(1);
+	return argc;
+}
+
 int main(int argc, char *argv[])
 {
 	int ret = 0;
@@ -1198,6 +1286,7 @@ int main(int argc, char *argv[])
 		cleanup(1);
 	}
 
+	argc = frontend(argc, argv);
 	install_soft_interrupt_handler();
 
 	if(!isatty(fileno(stdout))) {
@@ -1223,8 +1312,14 @@ int main(int argc, char *argv[])
 		cleanup(ret);
 	}
 
-	/* check if we have sufficient permission for the requested operation */
-	if(myuid > 0 && needs_root()) {
+	/* Never redirect custom roots, scripted transactions or refreshes into AUR. */
+	config->aur_install = config->aur_enabled && argc >= 3 && strcmp(argv[1], "-S") == 0;
+	for(int i = 2; config->aur_install && i < argc; i++) {
+		if(argv[i][0] == '-' && strcmp(argv[i], "--needed") != 0) {
+			config->aur_install = 0;
+		}
+	}
+	if(myuid > 0 && needs_root() && !config->aur_install) {
 		pm_printf(ALPM_LOG_ERROR, _("you cannot perform this operation unless you are root.\n"));
 		cleanup(EXIT_FAILURE);
 	}
@@ -1287,6 +1382,18 @@ int main(int argc, char *argv[])
 		cleanup(ret);
 	}
 
+	if(config->aur_action) {
+		cleanup(aur_query(argv[2], config->aur_action));
+	}
+	if(config->sysroot || strcmp(config->configfile, CONFFILE) != 0
+			|| strcmp(alpm_option_get_root(config->handle), "/") != 0) {
+		config->aur_enabled = config->aur_install = 0;
+	}
+	if(myuid > 0 && needs_root() && !config->aur_install) {
+		pm_printf(ALPM_LOG_ERROR, _("you cannot perform this operation unless you are root.\n"));
+		cleanup(1);
+	}
+
 	/* noask is meant to be non-interactive */
 	if(config->noask) {
 		config->noconfirm = 1;
@@ -1323,7 +1430,7 @@ int main(int argc, char *argv[])
 	}
 
 	/* Log command line */
-	if(needs_root()) {
+	if(myuid == 0 && needs_root()) {
 		cl_to_log(argc, argv);
 	}
 

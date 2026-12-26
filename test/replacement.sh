@@ -23,7 +23,11 @@ done
 ln -s bash "$root/bin/sh"
 pm=/usr/bin/pacman
 if [[ -x /usr/lib/nova-lungo/pacman-original ]]; then pm=/usr/lib/nova-lungo/pacman-original; fi
-ldd "$root"/usr/bin/* "$pm" | awk '$3 ~ /^\// {print $3} $1 ~ /^\// && $2 ~ /^\(/ {print $1}' |
+latest=$(ls -v repo/x86_64/*.pkg.tar.zst | tail -1)
+gpgv --keyring "$PWD/packaging/nova.gpg" "$latest.sig" "$latest"
+bsdtar -xOf "$latest" usr/bin/nova > "$root/test-nova"
+chmod 755 "$root/test-nova"
+ldd "$root"/usr/bin/* "$pm" "$root/test-nova" | awk '$3 ~ /^\// {print $3} $1 ~ /^\// && $2 ~ /^\(/ {print $1}' |
     sort -u | while read -r lib; do cp -L "$lib" "$root/usr/lib/"; done
 chmod 700 "$root/keys"
 export GNUPGHOME=$root/keys
@@ -51,14 +55,14 @@ cp "$root/usr/bin/pacman" "$root/expected-bin"
 "$pm" "${args[@]}" -Syudd nova-lungo
 check_nova() {
     cmp "$root/expected" "$root/etc/pacman.conf"
-    [[ ! -e $root/usr/bin/pacman && ! -L $root/usr/bin/pacman ]]
+    [[ $(readlink "$root/usr/bin/pacman") == nova ]]
     (unset PACMAN; source "$root/etc/makepkg.conf.d/nova-lungo.conf"; [[ $PACMAN == /usr/bin/nova ]])
     "$root/usr/bin/nova" -V | grep -F 'Nova v'
     cmp "$root/expected-bin" "$root/usr/lib/nova-lungo/pacman-original"
 }
 check_nova
-# Simulate the legacy compatibility link and upgrade from the signed database.
-ln -s nova "$root/usr/bin/pacman"
+# Simulate 7.1.0-3 without the compatibility link.
+rm "$root/usr/bin/pacman"
 localdb=$root/var/lib/pacman/local
 dir=$(echo "$localdb"/nova-lungo-*)
 sed -i '/^%VERSION%$/{n;s/.*/1.0-1/;}' "$dir/desc"

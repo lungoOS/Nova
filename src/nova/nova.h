@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  nova.h
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -25,6 +25,9 @@
 
 #define PACMAN_CALLER_PREFIX "PACMAN"
 
+/* aur.c */
+int aur_query(const char *name, const char *action);
+int aur_is_target(const char *name);
 /* database.c */
 int nova_database(alpm_list_t *targets);
 /* deptest.c */

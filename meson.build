@@ -8,7 +8,7 @@ subdir('src/common')
 subdir('src/nova')
 executable('nova', nova_sources, libcommon_sources,
   include_directories: include_directories('src/common'),
-  dependencies: [alpm, archive],
+  dependencies: [alpm, archive, dependency('libcurl'), dependency('json-c')],
   c_args: ['-include', 'nova-config.h'],
   install: true)
 install_data('AUTHORS', 'LICENSE', 'COPYING', 'TRANSLATORS',

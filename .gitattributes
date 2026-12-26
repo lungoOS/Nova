@@ -2,6 +2,7 @@
 *.sh text eol=lf
 PKGBUILD text eol=lf
 packaging/switch text eol=lf
+packaging/nova.conf text eol=lf
 packaging/makepkg.conf text eol=lf
 *.install text eol=lf
 *.gpg binary

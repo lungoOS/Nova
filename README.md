@@ -1,6 +1,6 @@
 # Nova
 
-Nova is a pacman fork for LungoOS/XungoOS. Use `nova` for all package operations.
+Nova is a pacman fork for LungoOS/XungoOS. By default both `nova` and `pacman` run Nova.
 The Arch package `pacman` still supplies libalpm, makepkg, the keyring tools
 and a recovery executable. Arch Linux does not maintain or endorse Nova.
 
@@ -21,7 +21,7 @@ git clone https://github.com/lungoOS/Nova.git
 cd Nova
 ./start.sh check
 ./start.sh install
-nova -V
+pacman -V
 ```
 
 Check the signing key fingerprint independently before granting trust.
@@ -59,22 +59,89 @@ Git object cache and world-readable signed package files.
 sudo nova -Syu
 ```
 
-New **signed package releases** are
+The same works via `sudo pacman -Syu`. New **signed package releases** are
 installed during a full upgrade. Pushing a source commit alone does not publish
 a release. No background job runs. A new libalpm ABI needs a compatible Nova
 release. Never force past the dependency check. Roll back first if necessary.
 
 After an Arch pacman upgrade the ALPM hook saves the new executable in
-`/usr/lib/nova-lungo/pacman-original` and removes /usr/bin/pacman.
-The command `pacman` is intentionally unavailable until rollback. Clear
-cached shell paths with `hash -r`. The package installs a makepkg drop-in
-that defaults PACMAN to /usr/bin/nova. Configure other tools to use Nova.
-Hardcoded calls to pacman will fail. Integrity checks such as `nova -Qkk pacman`
-will report the missing path. A skipped or failed hook can leave the Arch
-executable active. Check `command -v pacman` and the hook output.
+`/usr/lib/nova-lungo/pacman-original` and atomically switches /usr/bin/pacman
+back to Nova. Pacman still owns that path, so file integrity tools such as
+`pacman -Qkk pacman` can report a changed file type. A skipped or failed hook
+can leave the Arch executable active. Check `pacman -V` and the hook output.
 After fixing the failure run `sudo /usr/lib/nova-lungo/switch activate`.
 Nova uses the existing pacman.conf, database, keys, hooks and cache.
-The experimental automatic AUR helper is disabled.
+
+## Commands and output
+
+These commands are included starting with `nova-lungo 7.1.0-4`.
+The makepkg drop-in still defaults `PACMAN` to `/usr/bin/nova`.
+Native pacman flags still work.
+All commands use Arch packages and libalpm, including the `[nova]` repository.
+
+| Command | Native equivalent |
+|---|---|
+| `nova install NAME`, `nova reinstall NAME` | `-S` |
+| `nova remove NAME`, `nova erase NAME` | `-R` |
+| `nova search TERM`, `nova show NAME`, `nova info NAME` | `-Ss`, `-Si`, `-Si` |
+| `nova list [--installed]`, `nova list --upgradable`, `nova check-update` | `-Q`, `-Qu`, `-Qu` |
+| `nova download NAME`, `nova clean` | `-Sw`, `-Sc` |
+| `nova update`, `nova makecache`, `apt update` | `-Sy` (refresh only) |
+| `nova upgrade`, `nova full-upgrade`, `dnf update` | `-Syu` |
+
+Use `sudo` for system changes. Always run a full upgrade before installing
+repository packages after `-Sy`; Arch does not support partial upgrades.
+Word commands accept `-y`/`--yes`/`--assumeyes` for `--noconfirm`. For
+`install` and `remove`, `-s`/`--simulate` prints targets. Use native syntax
+for advanced flags. This is a subset of apt/dnf commands, with Arch semantics.
+
+Edit `/etc/nova.conf`:
+
+```ini
+Style = pacman
+AUR = yes
+Pacman = yes
+Apt = no
+Dnf = no
+```
+
+Choose `pacman`, `apt` or `dnf` for lists, searches, package details and
+transaction summaries. `NOVA_STYLE=dnf nova list bash` overrides one invocation.
+Quiet package names and `--print` remain suitable for scripts.
+Apply command name changes with `sudo /usr/lib/nova-lungo/switch activate`.
+`Pacman = no` restores Arch's executable. Optional `apt` and `dnf` links in
+`/usr/local/bin` skip existing commands. Make sure that directory is on PATH.
+
+## Built-in AUR
+
+Nova queries the AUR RPC directly. No separate AUR manager is required.
+Install `base-devel` and `sudo` for builds. Example:
+
+```sh
+nova search hello
+nova info hello
+nova install hello              # also: nova -S hello
+nova aur build hello            # build only, print the archive path
+sudo nova install bash hello    # repository packages first, then AUR
+```
+
+With `AUR = yes`, a single plain search term of at least two characters also
+queries AUR. Exact information and ordinary `-S` installs (optionally
+`--needed`) prefer configured repositories, groups and providers. Use
+`aur/NAME` to select AUR explicitly or `nova aur info|build|install NAME`
+to bypass automatic resolution. `AUR = no` disables automatic lookups.
+Simulations, unattended installs, custom roots and system upgrades do not
+automatically install AUR packages. Upgrade an AUR package by installing it again.
+
+Nova shows the recipe and its private `/tmp/nova-*/recipe` directory before
+building. Review **all** files: AUR code runs with your account's permissions.
+Under sudo, Nova switches to the original user for builds. `makepkg` can install
+repository dependencies; install AUR-only dependencies separately first.
+Nova checks the built package name and invokes `sudo nova -U` for installation.
+Each AUR package is a separate transaction. Earlier installations remain if a
+later build fails. Temporary recipes and archives remain for inspection.
+Set `NOVA_TEST_NETWORK=1` when running `bash test/nova-cli.sh ./build/nova`
+to exercise live lookup and cancellation without installing anything.
 
 ## Rollback
 

@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
  *  package.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -123,6 +123,24 @@ static void make_aligned_titles(void)
 	buf[T_URL] = _("URL");
 	buf[T_VALIDATED_BY] = _("Validated By");
 	buf[T_VERSION] = _("Version");
+
+	if(config->style == STYLE_APT) {
+		buf[T_NAME] = "Package";
+		buf[T_DEPENDS_ON] = "Depends";
+		buf[T_OPTIONAL_DEPS] = "Suggests";
+		buf[T_INSTALLED_SIZE] = "Installed-Size";
+		buf[T_DOWNLOAD_SIZE] = "Size";
+		buf[T_URL] = "Homepage";
+		for(i = 0; i < ARRAYSIZE(wbuf); i++) {
+			snprintf(titles[i], sizeof(titles[i]), "%s:", buf[i]);
+		}
+		return;
+	} else if(config->style == STYLE_DNF) {
+		buf[T_DESCRIPTION] = "Summary";
+		buf[T_DEPENDS_ON] = "Requires";
+		buf[T_LICENSES] = "License";
+		buf[T_OPTIONAL_DEPS] = "Recommends";
+	}
 
 	for(i = 0; i < ARRAYSIZE(wbuf); i++) {
 		wlen[i] = mbstowcs(wbuf[i], buf[i], strlen(buf[i]) + 1);
@@ -563,18 +581,27 @@ int dump_pkg_search(alpm_db_t *db, alpm_list_t *targets, int show_status)
 		if(config->quiet) {
 			fputs(alpm_pkg_get_name(pkg), stdout);
 		} else {
-			printf("%s%s/%s%s %s%s%s", colstr->repo, alpm_db_get_name(db),
+			if(config->style == STYLE_APT) {
+				printf("%s/%s %s %s", alpm_pkg_get_name(pkg), alpm_db_get_name(db),
+						alpm_pkg_get_version(pkg), alpm_pkg_get_arch(pkg));
+			} else if(config->style == STYLE_DNF) {
+				printf("%s.%s : %s (%s, %s)", alpm_pkg_get_name(pkg), alpm_pkg_get_arch(pkg),
+						alpm_pkg_get_desc(pkg), alpm_pkg_get_version(pkg), alpm_db_get_name(db));
+			} else {
+				printf("%s%s/%s%s %s%s%s", colstr->repo, alpm_db_get_name(db),
 					colstr->title, alpm_pkg_get_name(pkg),
 					colstr->version, alpm_pkg_get_version(pkg), colstr->nocolor);
-
+			}
 			print_groups(pkg);
 			if(show_status) {
 				print_installed(db_local, pkg);
 			}
 
 			/* we need a newline and initial indent first */
-			fputs("\n    ", stdout);
-			indentprint(alpm_pkg_get_desc(pkg), 4, cols);
+			if(config->style != STYLE_DNF) {
+				fputs("\n    ", stdout);
+				indentprint(alpm_pkg_get_desc(pkg), 4, cols);
+			}
 		}
 		fputc('\n', stdout);
 	}
