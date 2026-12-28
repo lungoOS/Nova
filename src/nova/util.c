@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-29.
  *  util.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -23,6 +23,7 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <sys/statvfs.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -948,13 +949,178 @@ static alpm_list_t *create_verbose_row(pm_target_t *target)
 	return ret;
 }
 
+/* APT prints decimal units and fills each column from top to bottom. */
+void apt_size(char *out, size_t len, off_t bytes)
+{
+	const char *units[] = {"B", "kB", "MB", "GB", "TB"};
+	double value = bytes;
+	int i = 0;
+	while(value >= 1000 && i < 4) {
+		value /= 1000;
+		i++;
+	}
+	snprintf(out, len, i && value < 10 ? "%.1f %s" : "%.0f %s", value, units[i]);
+}
+
+static void apt_columns(alpm_list_t *names, const char *color)
+{
+	size_t n = alpm_list_count(names), k = 0;
+	if(!n) return;
+	const char **items = calloc(n, sizeof(*items));
+	if(!items) {
+		list_display(" ", names, getcols());
+		return;
+	}
+	for(; names; names = names->next) items[k++] = names->data;
+	size_t widths[32], rows, cols = n < 32 ? n : 32;
+	size_t terminal = getcols() ? getcols() : 80;
+	for(;; cols--) {
+		rows = (n + cols - 1) / cols;
+		memset(widths, 0, sizeof(widths));
+		size_t width = 0;
+		for(k = 0; k < n; k++) {
+			size_t len = strlen(items[k]);
+			if(len > widths[k / rows]) {
+				width += len - widths[k / rows];
+				widths[k / rows] = len;
+			}
+		}
+		if(cols == 1 || width + 2 * cols <= terminal) break;
+	}
+	for(size_t r = 0; r < rows; r++) {
+		for(k = r; k < n; k += rows) {
+			printf("  %s%s%s", color, items[k], *color ? config->colstr.nocolor : "");
+			if(k + rows < n) printf("%*s", (int)(widths[k / rows] - strlen(items[k])), "");
+		}
+		putchar('\n');
+	}
+	free(items);
+}
+
+static void display_styled_targets(alpm_list_t *targets)
+{
+	enum { ADD, DEP, UPGRADE, REINSTALL, DOWNGRADE, REMOVE, GROUPS };
+	const char *titles[] = {"Installing", "Installing dependencies", "Upgrading", "Reinstalling", "Downgrading", "Removing"};
+	alpm_list_t *groups[GROUPS] = {0}, *suggest = NULL;
+	size_t counts[GROUPS] = {0};
+	off_t download = 0, inbound = 0, delta = 0;
+	bool apt = config->style == STYLE_APT;
+	const colstr_t *c = &config->colstr;
+	const char *unit;
+	double size;
+	int width = getcols() ? getcols() : 80;
+	int namewidth = width > 96 ? 32 : width > 64 ? width - 52 : 12;
+
+	for(alpm_list_t *i = targets; i; i = i->next) {
+		pm_target_t *t = i->data;
+		alpm_pkg_t *pkg = t->install ? t->install : t->remove;
+		int group = t->install ? (t->is_explicit ? ADD : DEP) : REMOVE;
+		if(t->install && t->remove) {
+			int cmp = alpm_pkg_vercmp(alpm_pkg_get_version(t->install), alpm_pkg_get_version(t->remove));
+			group = cmp > 0 ? UPGRADE : cmp < 0 ? DOWNGRADE : REINSTALL;
+		}
+		if(t->install) {
+			download += alpm_pkg_download_size(t->install);
+			inbound += alpm_pkg_get_size(t->install);
+			delta += alpm_pkg_get_isize(t->install);
+			if(apt && group == ADD && !config->op_s_downloadonly) {
+				for(alpm_list_t *j = alpm_pkg_get_optdepends(pkg); j; j = j->next) {
+					alpm_depend_t *dep = j->data;
+					if(!alpm_list_find_str(suggest, dep->name)
+							&& !alpm_find_satisfier(alpm_trans_get_add(config->handle), dep->name)
+							&& !alpm_find_satisfier(alpm_db_get_pkgcache(alpm_get_localdb(config->handle)), dep->name)) {
+						suggest = alpm_list_add(suggest, dep->name);
+					}
+				}
+			}
+		}
+		if(t->remove) delta -= alpm_pkg_get_isize(t->remove);
+		groups[group] = alpm_list_add(groups[group], pkg);
+		counts[group]++;
+	}
+	if(!apt) {
+		printf("%s %-*s %-8s %-16s %-11s %10s%s\n", c->title, namewidth, "Package", "Arch", "Version", "Repository", "Size", c->nocolor);
+	}
+	for(int g = 0; g < GROUPS; g++) {
+		if(!groups[g]) continue;
+		const char *color = g == REMOVE ? c->err : g == DOWNGRADE ? c->warn : c->version;
+		printf("%s%s:%s\n", c->title, apt && g == REMOVE ? "REMOVING" : titles[g], c->nocolor);
+		alpm_list_t *names = NULL;
+		for(alpm_list_t *i = groups[g]; i; i = i->next) {
+			alpm_pkg_t *pkg = i->data;
+			if(apt) {
+				names = alpm_list_add(names, (void *)alpm_pkg_get_name(pkg));
+			} else {
+				const char *arch = alpm_pkg_get_arch(pkg);
+				alpm_db_t *db = alpm_pkg_get_db(pkg);
+				size = humanize_size(alpm_pkg_get_isize(pkg), 0, -1, &unit);
+				printf(" %s%-*s%s %-8s %-16s %-11s %6.1f %3s\n", color, namewidth, alpm_pkg_get_name(pkg),
+						c->nocolor, arch ? arch : "-", alpm_pkg_get_version(pkg), db ? alpm_db_get_name(db) : "@commandline", size, unit);
+			}
+		}
+		if(apt) {
+			apt_columns(names, color);
+			alpm_list_free(names);
+			putchar('\n');
+		}
+		alpm_list_free(groups[g]);
+	}
+	counts[ADD] += counts[DEP];
+	if(apt) {
+		char amount[48], total[48];
+		if(suggest) {
+			puts("Suggested packages:");
+			apt_columns(suggest, "");
+			alpm_list_free(suggest);
+			putchar('\n');
+		}
+		printf("%sSummary:%s\n  Upgrading: %zu, Installing: %zu, Removing: %zu", c->title, c->nocolor, counts[UPGRADE], counts[ADD], counts[REMOVE]);
+		if(counts[REINSTALL]) printf(", Reinstalling: %zu", counts[REINSTALL]);
+		if(counts[DOWNGRADE]) printf(", Downgrading: %zu", counts[DOWNGRADE]);
+		putchar('\n');
+		if(config->op == PM_OP_SYNC && inbound > 0) {
+			apt_size(amount, sizeof(amount), download);
+			apt_size(total, sizeof(total), inbound);
+			printf("  Download size: %s", amount);
+			if(inbound > download) printf(" / %s", total);
+			putchar('\n');
+		}
+		if(!config->op_s_downloadonly) {
+			struct statvfs fs;
+			apt_size(amount, sizeof(amount), delta < 0 ? -delta : delta);
+			printf("  Space %s: %s", delta < 0 ? "freed" : "needed", amount);
+			if(statvfs(alpm_option_get_root(config->handle), &fs) == 0) {
+				apt_size(total, sizeof(total), (off_t)fs.f_bavail * fs.f_frsize);
+				printf(" / %s available", total);
+			}
+			putchar('\n');
+		}
+	} else {
+		puts("\nTransaction Summary:");
+		for(int g = 0; g < GROUPS; g++) {
+			if(counts[g] && g != DEP) printf(" %s:%*zu package%s\n", titles[g], 18 - (int)strlen(titles[g]), counts[g], counts[g] == 1 ? "" : "s");
+		}
+		putchar('\n');
+		if(config->op == PM_OP_SYNC && inbound > 0) {
+			size = humanize_size(inbound, 0, -1, &unit);
+			printf("Total size of inbound packages is %.1f %s. ", size, unit);
+			size = humanize_size(download, 0, -1, &unit);
+			printf("Need to download %.1f %s.\n", size, unit);
+		}
+		if(!config->op_s_downloadonly) {
+			size = humanize_size(delta < 0 ? -delta : delta, 0, -1, &unit);
+			printf("After this operation, %.1f %s %s.\n", size, unit, delta < 0 ? "will be freed" : "extra will be used");
+		}
+	}
+}
+
 /* prepare a list of pkgs to display */
 static void _display_targets(alpm_list_t *targets, int verbose)
 {
 	char *str;
 	off_t isize = 0, rsize = 0, dlsize = 0;
 	unsigned short cols;
-	size_t count = 0, added = 0, removed = 0, changed = 0;
+	size_t count = 0;
 	alpm_list_t *i, *names = NULL, *header = NULL, *rows = NULL;
 
 	if(!targets) {
@@ -965,13 +1131,6 @@ static void _display_targets(alpm_list_t *targets, int verbose)
 	for(i = targets; i; i = alpm_list_next(i)) {
 		pm_target_t *target = i->data;
 		count++;
-		if(target->install && target->remove) {
-			changed++;
-		} else if(target->install) {
-			added++;
-		} else {
-			removed++;
-		}
 		if(verbose) {
 			rows = alpm_list_add(rows, create_verbose_row(target));
 		}
@@ -988,11 +1147,6 @@ static void _display_targets(alpm_list_t *targets, int verbose)
 
 	cols = getcols();
 	printf("\n");
-	if(config->style == STYLE_DNF) {
-		printf("Transaction Summary\nInstall %zu  Change %zu  Remove %zu\n", added, changed, removed);
-	} else if(config->style == STYLE_APT) {
-		printf("%zu changed, %zu newly installed, %zu to remove.\n", changed, added, removed);
-	}
 	if(verbose) {
 		header = create_verbose_header(count);
 		if(table_display(header, rows, cols) == 0) {
@@ -1096,7 +1250,11 @@ void display_targets(void)
 	}
 
 	targets = alpm_list_msort(targets, alpm_list_count(targets), target_cmp);
-	_display_targets(targets, config->verbosepkglists || config->style == STYLE_DNF);
+	if(config->style == STYLE_PACMAN) {
+		_display_targets(targets, config->verbosepkglists);
+	} else {
+		display_styled_targets(targets);
+	}
 	FREELIST(targets);
 }
 
@@ -1650,7 +1808,11 @@ int select_question(int count)
 
 	while(1) {
 		fprintf(stream, "\n");
-		fprintf(stream, _("Enter a number (default=%d)"), preset);
+		if(config->style == STYLE_PACMAN) {
+			fprintf(stream, _("Enter a number (default=%d)"), preset);
+		} else {
+			fprintf(stream, "Select a provider [1-%d, default %d]", count, preset);
+		}
 		fprintf(stream, ": ");
 		fflush(stream);
 
@@ -1730,7 +1892,9 @@ static int question(short preset, const char *format, va_list args)
 	fflush(stdout);
 	fflush(stderr);
 
-	fputs(config->colstr.colon, stream);
+	if(config->style == STYLE_PACMAN) {
+		fputs(config->colstr.colon, stream);
+	}
 	vfprintf(stream, format, args);
 
 	if(preset) {

@@ -105,8 +105,11 @@ Apt = no
 Dnf = no
 ```
 
-Choose `pacman`, `apt` or `dnf` for lists, searches, package details and
+Choose `pacman`, `apt` or `dnf` for lists, searches, package details, downloads and
 transaction summaries. `NOVA_STYLE=dnf nova list bash` overrides one invocation.
+Starting with `7.1.0-5`, APT displays requested packages and dependencies in
+separate columns and DNF shows package details in a table. Both styles also
+apply to downloads and cached installations.
 Quiet package names and `--print` remain suitable for scripts.
 Apply command name changes with `sudo /usr/lib/nova-lungo/switch activate`.
 `Pacman = no` restores Arch's executable. Optional `apt` and `dnf` links in

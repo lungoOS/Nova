@@ -2,7 +2,7 @@
 # Run packaging/release.sh to stage a clean source tree outside the checkout.
 pkgname=nova-lungo
 pkgver=7.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Nova package manager for LungoOS, derived from pacman'
 arch=(x86_64)
 url=https://github.com/lungoOS/Nova

@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-24.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-29.
  *  callback.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -62,6 +62,9 @@ struct nova_progress_bar {
 	off_t xfered; /* Current amount of transferred data */
 	off_t total_size;
 	size_t downloaded;
+	size_t number;
+	alpm_pkg_t *pkg; /* borrowed for the transaction */
+	bool announced;
 	size_t howmany;
 	uint64_t init_time; /* Time when this download started doing any progress */
 	uint64_t sync_time; /* Last time we updated the bar info */
@@ -215,6 +218,191 @@ static int number_length(size_t n)
 	return digits;
 }
 
+/* APT and DNF share one transient status line across parallel downloads. */
+static struct {
+	size_t next, count;
+	off_t expected, fetched;
+	int64_t start, last;
+	bool visible;
+} transfer;
+
+static void clear_status(void)
+{
+	if(transfer.visible) {
+		putchar('\r');
+		console_erase_line();
+		transfer.visible = false;
+	}
+}
+
+static void dnf_status(char *line, size_t len, size_t index, size_t count,
+		const char *name, int percent, off_t bytes, int64_t ms)
+{
+	const char *unit, *speed;
+	double size = humanize_size(bytes, 0, -1, &unit);
+	double rate = humanize_size((off_t)((double)bytes * 1000 / (ms > 0 ? ms : 1)), 0, -1, &speed);
+	char label[512];
+	snprintf(label, sizeof(label), "[%zu/%zu] %s", index, count, name);
+	int width = (getcols() ? getcols() : 80) - 43;
+	if(width < 12) width = 12;
+	if(width > 450) width = 450;
+	snprintf(line, len, "%-*.*s %3d%% | %6.1f %3s/s | %6.1f %3s | %02jdm%02jds",
+			width, width, label, percent, rate, speed, size, unit, (intmax_t)ms / 60000, (intmax_t)ms / 1000 % 60);
+}
+
+static void apt_get(struct nova_progress_bar *bar, off_t bytes)
+{
+	alpm_pkg_t *pkg = bar->pkg;
+	alpm_db_t *db = alpm_pkg_get_db(pkg);
+	const char *arch = alpm_pkg_get_arch(pkg);
+	char amount[48];
+	apt_size(amount, sizeof(amount), bytes);
+	clear_status();
+	printf("Get:%zu %s %s %s %s [%s]\n", bar->number, db ? alpm_db_get_name(db) : "local",
+			alpm_pkg_get_name(pkg), arch ? arch : "any", alpm_pkg_get_version(pkg), amount);
+	bar->announced = true;
+}
+
+static void finish_transfers(void)
+{
+	clear_status();
+	if(transfer.fetched > 0) {
+		int64_t ms = get_time_ms() - transfer.start;
+		if(config->style == STYLE_APT) {
+			char amount[48], rate[48];
+			apt_size(amount, sizeof(amount), transfer.fetched);
+			apt_size(rate, sizeof(rate), (off_t)((double)transfer.fetched * 1000 / (ms > 0 ? ms : 1)));
+			printf("Fetched %s in %.1fs (%s/s)\n", amount, ms / 1000.0, rate);
+		} else {
+			char line[640];
+			dnf_status(line, sizeof(line), transfer.next, transfer.next, "Total", 100, transfer.fetched, ms);
+			for(size_t i = 0; i < strlen(line); i++) putchar('-');
+			printf("\n%s\n", line);
+		}
+	}
+	/* A cancelled batch may lack individual completion events. */
+	for(alpm_list_t *i = multibar_ui.active_downloads; i; i = i->next) {
+		struct nova_progress_bar *bar = i->data;
+		free(bar->filename);
+		free(bar);
+	}
+	alpm_list_free(multibar_ui.active_downloads);
+	multibar_ui.active_downloads = NULL;
+	memset(&transfer, 0, sizeof(transfer));
+}
+
+static char *clean_filename(const char *filename);
+static bool find_bar_for_filename(const char *, int *, struct nova_progress_bar **);
+
+static void styled_download(const char *filename, alpm_download_event_type_t event, void *data)
+{
+	struct nova_progress_bar *bar;
+	int index;
+	bool apt = config->style == STYLE_APT;
+	int64_t now = get_time_ms();
+	char *name;
+
+	if(event == ALPM_DOWNLOAD_INIT) {
+		if(!transfer.next) {
+			transfer.start = now;
+		}
+		bar = calloc(1, sizeof(*bar));
+		assert(bar);
+		bar->filename = strdup(filename);
+		assert(bar->filename);
+		bar->number = ++transfer.next;
+		if(apt && transfer.count) {
+			for(alpm_list_t *i = alpm_trans_get_add(config->handle); i; i = i->next) {
+				const char *file = alpm_pkg_get_filename(i->data);
+				if(file && strcmp(file, filename) == 0) {
+					bar->pkg = i->data;
+					break;
+				}
+			}
+		}
+		bar->init_time = now;
+		multibar_ui.active_downloads = alpm_list_add(multibar_ui.active_downloads, bar);
+		return;
+	}
+	if(!find_bar_for_filename(filename, &index, &bar)) {
+		return;
+	}
+	if(event == ALPM_DOWNLOAD_RETRY) {
+		if(!((alpm_download_event_retry_t *)data)->resume) {
+			bar->xfered = 0;
+		}
+		return;
+	}
+	if(event == ALPM_DOWNLOAD_PROGRESS) {
+		alpm_download_event_progress_t *p = data;
+		bar->xfered = p->downloaded;
+		if(bar->pkg && !bar->announced && p->total > 0 && p->downloaded > 0) {
+			apt_get(bar, p->total);
+		}
+		if(!dload_progressbar_enabled() || now - transfer.last < UPDATE_SPEED_MS) {
+			return;
+		}
+		transfer.last = now;
+		char line[512];
+		int pct = p->total > 0 ? 100.0 * p->downloaded / p->total : 0;
+		name = clean_filename(filename);
+		if(apt) {
+			off_t done = transfer.fetched;
+			for(alpm_list_t *i = multibar_ui.active_downloads; i; i = i->next) {
+				done += ((struct nova_progress_bar *)i->data)->xfered;
+			}
+			int overall = transfer.expected > 0 ? 100.0 * done / transfer.expected : pct;
+			char amount[48], size[48];
+			apt_size(amount, sizeof(amount), p->downloaded);
+			apt_size(size, sizeof(size), p->total);
+			snprintf(line, sizeof(line), "%d%% [%zu %s %s/%s %d%%]",
+					overall > 100 ? 100 : overall, bar->number,
+					bar->pkg ? alpm_pkg_get_name(bar->pkg) : name, amount, size, pct);
+		} else {
+			dnf_status(line, sizeof(line), bar->number, transfer.count ? transfer.count : transfer.next,
+					name, pct, p->downloaded, now - bar->init_time);
+		}
+		free(name);
+		clear_status();
+		printf("%.*s", (int)getcols() - 1, line);
+		transfer.visible = true;
+		fflush(stdout);
+	} else if(event == ALPM_DOWNLOAD_COMPLETED) {
+		alpm_download_event_completed_t *end = data;
+		clear_status();
+		name = clean_filename(filename);
+		if(end->result == 0) transfer.fetched += end->total;
+		if(apt) {
+			if(end->result == 0 && bar->pkg) {
+				if(!bar->announced) apt_get(bar, end->total);
+			} else {
+				printf("%s:%zu %s", end->result == 0 ? "Get" : end->result == 1 ? "Hit" : "Err",
+						bar->number, name);
+				if(end->result == 0) {
+					char amount[48];
+					apt_size(amount, sizeof(amount), end->total);
+					printf(" [%s]", amount);
+				}
+				putchar('\n');
+			}
+		} else if(end->result == 0) {
+			char line[640];
+			dnf_status(line, sizeof(line), bar->number, transfer.count ? transfer.count : transfer.next,
+					name, 100, end->total, now - bar->init_time);
+			puts(line);
+		} else {
+			printf("[%zu] %s %s\n", bar->number, name, end->result == 1 ? "[SKIPPED]" : "[FAILED]");
+		}
+		free(name);
+		alpm_list_t *item = alpm_list_nth(multibar_ui.active_downloads, index);
+		multibar_ui.active_downloads = alpm_list_remove_item(multibar_ui.active_downloads, item);
+		free(item);
+		free(bar->filename);
+		free(bar);
+		fflush(stdout);
+	}
+}
+
 /* callback to handle messages/notifications from libalpm transactions */
 void cb_event(void *ctx, alpm_event_t *event)
 {
@@ -225,6 +413,9 @@ void cb_event(void *ctx, alpm_event_t *event)
 	}
 	switch(event->type) {
 		case ALPM_EVENT_HOOK_START:
+			if(config->style != STYLE_PACMAN) {
+				break;
+			}
 			if(event->hook.when == ALPM_HOOK_PRE_TRANSACTION) {
 				colon_printf(_("Running pre-transaction hooks...\n"));
 			} else {
@@ -234,6 +425,11 @@ void cb_event(void *ctx, alpm_event_t *event)
 		case ALPM_EVENT_HOOK_RUN_START:
 			{
 				alpm_event_hook_run_t *e = &event->hook_run;
+				if(config->style != STYLE_PACMAN) {
+					printf("%s %s\n", config->style == STYLE_APT ? "Processing triggers for" : "  Running scriptlet:",
+							e->desc ? e->desc : e->name);
+					break;
+				}
 				int digits = number_length(e->total);
 				printf("(%*zu/%*zu) %s\n", digits, e->position,
 						digits, e->total,
@@ -249,16 +445,25 @@ void cb_event(void *ctx, alpm_event_t *event)
 			}
 			break;
 		case ALPM_EVENT_RESOLVEDEPS_START:
-			printf(_("resolving dependencies...\n"));
+			if(config->style == STYLE_PACMAN) printf(_("resolving dependencies...\n"));
 			break;
 		case ALPM_EVENT_INTERCONFLICTS_START:
-			printf(_("looking for conflicting packages...\n"));
+			if(config->style == STYLE_PACMAN) printf(_("looking for conflicting packages...\n"));
 			break;
 		case ALPM_EVENT_TRANSACTION_START:
-			colon_printf(_("Processing package changes...\n"));
+			if(config->style == STYLE_PACMAN) {
+				colon_printf(_("Processing package changes...\n"));
+			} else if(config->style == STYLE_DNF) {
+				puts("Running transaction");
+			}
 			break;
 		case ALPM_EVENT_PACKAGE_OPERATION_START:
-			if(config->noprogressbar) {
+			if(config->style == STYLE_APT) {
+				alpm_event_package_operation_t *e = &event->package_operation;
+				alpm_pkg_t *pkg = e->operation == ALPM_PACKAGE_REMOVE ? e->oldpkg : e->newpkg;
+				printf("%s %s (%s) ...\n", e->operation == ALPM_PACKAGE_REMOVE ? "Removing" : "Unpacking",
+						alpm_pkg_get_name(pkg), alpm_pkg_get_version(pkg));
+			} else if(config->noprogressbar) {
 				alpm_event_package_operation_t *e = &event->package_operation;
 				switch(e->operation) {
 					case ALPM_PACKAGE_INSTALL:
@@ -282,9 +487,12 @@ void cb_event(void *ctx, alpm_event_t *event)
 		case ALPM_EVENT_PACKAGE_OPERATION_DONE:
 			{
 				alpm_event_package_operation_t *e = &event->package_operation;
+				if(config->style == STYLE_APT && e->operation != ALPM_PACKAGE_REMOVE) {
+					printf("Setting up %s (%s) ...\n", alpm_pkg_get_name(e->newpkg), alpm_pkg_get_version(e->newpkg));
+				}
 				switch(e->operation) {
 					case ALPM_PACKAGE_INSTALL:
-						display_optdepends(e->newpkg);
+						if(config->style != STYLE_APT) display_optdepends(e->newpkg);
 						break;
 					case ALPM_PACKAGE_UPGRADE:
 					case ALPM_PACKAGE_DOWNGRADE:
@@ -321,6 +529,12 @@ void cb_event(void *ctx, alpm_event_t *event)
 			on_progress = 1;
 			break;
 		case ALPM_EVENT_PKG_RETRIEVE_START:
+			if(config->style != STYLE_PACMAN) {
+				on_progress = 1;
+				transfer.count = event->pkg_retrieve.num;
+				transfer.expected = event->pkg_retrieve.total_size;
+				break;
+			}
 			colon_printf(_("Retrieving packages...\n"));
 			on_progress = 1;
 			list_total_pkgs = event->pkg_retrieve.num;
@@ -390,6 +604,9 @@ void cb_event(void *ctx, alpm_event_t *event)
 		case ALPM_EVENT_DB_RETRIEVE_FAILED:
 		case ALPM_EVENT_PKG_RETRIEVE_DONE:
 		case ALPM_EVENT_PKG_RETRIEVE_FAILED:
+			if(config->style != STYLE_PACMAN) {
+				finish_transfers();
+			}
 			console_cursor_move_end();
 			if(total_enabled) {
 				update_bar_finalstats(totalbar);
@@ -519,11 +736,22 @@ void cb_question(void *ctx, alpm_question_t *question)
 				alpm_question_select_provider_t *q = &question->select_provider;
 				size_t count = alpm_list_count(q->providers);
 				char *depstring = alpm_dep_compute_string(q->depend);
-				colon_printf(_n("There is %zu provider available for %s\n",
-						"There are %zu providers available for %s:\n", count),
-						count, depstring);
+				if(config->style == STYLE_PACMAN) {
+					colon_printf(_n("There is %zu provider available for %s\n",
+							"There are %zu providers available for %s:\n", count), count, depstring);
+					select_display(q->providers);
+				} else {
+					printf(config->style == STYLE_APT ? "Package %s is a virtual package provided by:\n"
+							: "Providers for %s:\n", depstring);
+					int number = 1;
+					for(alpm_list_t *i = q->providers; i; i = i->next) {
+						alpm_pkg_t *pkg = i->data;
+						printf("  %2d. %s%s%s %s\n", number++, config->colstr.version,
+								alpm_pkg_get_name(pkg), config->colstr.nocolor, alpm_pkg_get_version(pkg));
+					}
+					fflush(stdout);
+				}
 				free(depstring);
-				select_display(q->providers);
 				q->use_index = select_question(count);
 			}
 			break;
@@ -637,6 +865,34 @@ void cb_progress(void *ctx, alpm_progress_t event, const char *pkgname,
 			break;
 		default:
 			return;
+	}
+
+	if(config->style != STYLE_PACMAN) {
+		if(config->style == STYLE_APT && has_pkgname) {
+			if(cols > 25 && howmany && current) {
+				int overall = ((current - 1) * 100 + percent) / howmany;
+				int width = cols - 22;
+				if(width > 120) width = 120;
+				const char *bg = *config->colstr.nocolor ? "\033[42;30m" : "";
+				printf("\r%sProgress: [%3d%%]%s [", bg, overall, config->colstr.nocolor);
+				for(int j = 0; j < width; j++) putchar(j < width * overall / 100 ? '#' : '.');
+				putchar(']');
+				if(percent == 100) {
+					putchar('\r');
+					console_erase_line();
+				}
+				fflush(stdout);
+			}
+			return;
+		}
+		if(percent == 100 && (has_pkgname || current == howmany)) {
+			if(config->style == STYLE_DNF) {
+				printf("[%zu/%zu] %-20s %-28s 100%%\n", current, howmany, opr, has_pkgname ? pkgname : "");
+			} else {
+				printf("%s%s%s... Done\n", opr, has_pkgname ? " " : "", has_pkgname ? pkgname : "");
+			}
+		}
+		return;
 	}
 
 	infolen = cols * 6 / 10;
@@ -1122,7 +1378,9 @@ void cb_download(void *ctx, const char *filename, alpm_download_event_type_t eve
 		return;
 	}
 
-	if(event == ALPM_DOWNLOAD_INIT) {
+	if(config->style != STYLE_PACMAN) {
+		styled_download(filename, event, data);
+	} else if(event == ALPM_DOWNLOAD_INIT) {
 		dload_init_event(filename, data);
 	} else if(event == ALPM_DOWNLOAD_PROGRESS) {
 		dload_progress_event(filename, data);

@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-29.
  *  sync.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -841,7 +841,11 @@ int sync_prepare_execute(void)
 	printf("\n");
 
 	int confirm;
-	if(config->op_s_downloadonly) {
+	if(config->style == STYLE_APT) {
+		confirm = yesno(_("Continue?"));
+	} else if(config->style == STYLE_DNF) {
+		confirm = yesno(_("Is this ok"));
+	} else if(config->op_s_downloadonly) {
 		confirm = yesno(_("Proceed with download?"));
 	} else {
 		confirm = yesno(_("Proceed with installation?"));
@@ -896,6 +900,9 @@ int sync_prepare_execute(void)
 		goto cleanup;
 	}
 
+	if(config->style == STYLE_DNF) {
+		puts("Complete!");
+	}
 	/* Step 4: release transaction resources */
 cleanup:
 	alpm_list_free(data);

@@ -1,5 +1,5 @@
 /*
- *  Modified for the Nova fork, 2026-08-05 to 2026-12-26.
+ *  Modified for the Nova fork, 2026-08-05 to 2026-12-29.
  *  nova.c
  *
  *  Copyright (c) 2006-2025 Pacman Development Team <pacman-dev@lists.archlinux.org>
@@ -1380,6 +1380,11 @@ int main(int argc, char *argv[])
 	ret = parseconfig(config->configfile);
 	if(ret != 0) {
 		cleanup(ret);
+	}
+
+	if(config->style != STYLE_PACMAN && config->color == PM_COLOR_UNSET
+			&& isatty(STDOUT_FILENO) && !getenv("NO_COLOR") && !config->print) {
+		enable_colors(PM_COLOR_ON);
 	}
 
 	if(config->aur_action) {

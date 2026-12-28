@@ -20,6 +20,8 @@ defaults and added an Arch package replacement and rollback workflow.
 2026-12-24: removed the pacman command during activation and configured makepkg for Nova.
 2026-12-26: integrated AUR lookup and builds, configurable command names and output,
 word commands, indexed package lookup and transaction display optimizations.
+2026-12-29: added APT and DNF transaction summaries, provider selection,
+download progress and installation output.
 The upstream authors do not maintain or endorse these modifications.
 
 Upstream git shortlog -sn v7.1.0 (commit counts and names, excluding emails)
